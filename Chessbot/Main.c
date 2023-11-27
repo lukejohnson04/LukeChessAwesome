@@ -163,48 +163,20 @@ void ReadMoves(char* data) {
 		}
 		it += 5;
 	}
+
+	//CArray* moves = PositionGenerateMoves(&position, position.turn);
+	//PositionRemoveIllegalMoves(&position, moves);
+	//printf("%jd legal moves\n", moves->size);
+	//CArray_terminate(moves);
 	
-	
-	/*CArray* moves = PositionGenerateMoves(&position, position.white_turn);
-	printf("Pseudoe legal moves: %jd\n", moves->size);
-	PositionRemoveIllegalMoves(&position, moves);
-	printf("Legal moves: %jd\n", moves->size);
-	/*int ind = rand() % moves->size;
-	for (int i = 0; i < moves->size; i++) {
-		U16 move = *(U16*)CArray_get(moves, i);
-		U16 special = get_special_type(move);
-		if (special == EN_PASSANT) {
-			ind = i;
-			printf("Special type: %d\n", special);
-			break;
-		}
-	}
-	
-	
-	U16 move = *(U16*)CArray_get(moves, 0);
-	BestMoveOutput(move);
-	CArray_terminate(moves);
-	*/
-	
-	//BestMoveOutput(*(U16*)CArray_get(arr, rand() % arr->size));
-	//printf("Legal moves: %jd\n", arr->size);
-	
-	SearchNode head = MiniMax(&position, 4, position.white_turn, -INF, INF);
+	RecalculateBlockers(&position, position.turn);
+
+	//DebugOutputBB(position.blockers_for_king[WHITE]);
+	//DebugOutputBB(position.blockers_for_king[BLACK]);
+	int maximizing = position.turn == WHITE ? 1 : 0;
+	SearchNode head = MiniMax(&position, 6, maximizing, -INF, INF);
 	printf("Best move has eval: %d\n", head.eval);
 	BestMoveOutput(head.move);
-	
-	//CArray arr;
-	//GenerateMoves(pos, &arr);
-	//printf("Turn %d\n", pos.current_turn);
-	//archNode res = minimax(&pos, 12, -INF, INF);
-	//int eval = FlatEvaluate(&pos);
-	//printf("Eval: %d\n", res.eval);
-	//PositionTerminate(&pos);
-	//BestMoveOutput(res.move);
-	//printf("positions calcualted: %d\n", positions_calculated);
-	//positions_calculated = 0;
-	//BoardReadMoves(gl_board, moves, move_count);
-	// generate legal moves in the same place we read the previous moves from to save space
 }
 
 

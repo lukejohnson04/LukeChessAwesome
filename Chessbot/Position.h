@@ -47,7 +47,26 @@ struct PositionState {
 
 typedef struct PositionState PositionState;
 
+
+typedef enum {
+	ANY,
+	PAWN,
+	KNIGHT,
+	BISHOP,
+	ROOK,
+	QUEEN,
+	KING
+} PieceType;
+
+
+typedef enum {
+	WHITE,
+	BLACK
+} Color;
+
+
 typedef struct {
+
 	U64 white_all;
 	U64 whitePawns;
 	U64 whiteRooks;
@@ -65,33 +84,72 @@ typedef struct {
 	U64 blackQueens;
 	U64 blackKing;
 
-	int white_turn;
+
+	U64 pieceBB[7];
+	U64 colorBB[2];
+	
+	U64 blockers_for_king[2];
+
+	Color turn;
 	int castling_rights;
 	int en_passant_square;
 	int is_check;
 	int castled;
-
+	U16 last_move;
+	// scuffed way to check for repititions LMAO
+	U16 second_last_move;
 } Position;
+
+
+
+U64 Pieces(Position *position, PieceType pt, Color color);
+
+// Generates an attack ray based on occupied squares
+U64 attacks_bb(PieceType pt, int square, U64 occupied);
+U64 attackers_to(Position* position, int target, U64 occupied);
+
+int does_piece_attack_square(Position* position, PieceType pt, int piece_pos, int target);
+int does_piece_attack_bb(Position* position, PieceType pt, int piece_pos, U64 target);
 
 void PositionSystemInit();
 void PositionInit(Position* pos);
 void PositionInitStartPos(Position* pos);
-void GenerateSlidingMoves(Position* position, int piece_pos, int is_white, CArray* moves, char gen_straight_moves, char gen_diag_moves);
-void GenerateKnightMoves(Position* position, int piece_pos, int is_white, CArray* moves);
-void GeneratePawnMoves(Position* position, int piece_pos, int is_white, CArray* move);
-void GenerateKingMoves(Position* position, U64 king_bb, int is_white, CArray* moves);
+void GenerateSlidingMoves(Position* position, int piece_pos, Color turn, CArray* moves, char gen_straight_moves, char gen_diag_moves);
+void GenerateKnightMoves(Position* position, int piece_pos, Color turn, CArray* moves);
+void GeneratePawnMoves(Position* position, int piece_pos, Color turn, CArray* move);
+void GenerateKingMoves(Position* position, U64 king_bb, Color turn, CArray* moves);
 
-CArray *PositionGenerateMoves(Position* position, int for_white);
+CArray *PositionGenerateMoves(Position* position, Color turn);
 void PositionRemoveIllegalMoves(Position* position, CArray* moves);
+int PositionIsCheck(Position* position, Color turn);
 void PositionMakeMove(Position* pos, U16 move);
+
+
+
+
+inline PieceType PositionGetPiece(Position* position, U16 square) {
+	U64 bb = square_bb(square);
+	for (int i = 1; i < 7; i++) {
+		if (position->pieceBB[i] & bb) {
+			return i;
+		}
+	}
+	return 0;
+}
+
+void RecalculateBlockers(Position* pos, Color color);
+
+int aligned(U16 sq1, U16 sq2);
 
 char num_squares_to_edge[64][8];
 char knight_control_map[64];
 //extern char bishop_control_map[64];
 //extern char queen_control_map[64];
 
+extern U64 precomputed_knight_moves[64];
 
-U16 CreateMove(char from, char to);
+
+U16 CreateMove(U16 from, U16 to);
 
 U16 to_sqr(U16 move);
 U16 from_sqr(U16 move);

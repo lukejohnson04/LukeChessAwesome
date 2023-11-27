@@ -32,6 +32,8 @@ const U64 not_ab_file = 18229723555195321596ULL;
 
 char knight_control_map[64];
 
+U64 BetweenBB[64][64];
+U64 PawnControlBB[2][64];
 
 void print_bitboard(U64 bitboard)
 {
@@ -64,6 +66,48 @@ void print_bitboard(U64 bitboard)
 
 	// print bitboard as unsigned decimal number
 	printf("     Bitboard: %llud\n\n", bitboard);
+}
+
+
+int aligned(U16 sq1, U16 sq2) {
+	if (sq1 % 8 == sq2 % 8) {
+		return 1;
+	} if (sq1 / 8 == sq2 / 8) {
+		return 1;
+	}
+	// make this much actually work this is awful
+	// this is supposed to check if they are on the same diagonal
+	int rank1 = sq1 / 8;
+	int file1 = sq1 % 8;
+	int rank2 = sq2 / 8;
+	int file2 = sq2 % 8;
+
+	// downright and upright
+	if (file2 > file1) {
+		if (rank2 < rank1) {
+			if ((rank1 - rank2) == file2 - file1) {
+				return 1;
+			}
+		} else {
+			if ((rank2 - rank1) == file2 - file1) {
+				return 1;
+			}
+		}
+	// upleft and downleft
+	} else {
+		if (rank2 < rank1) {
+			if ((rank1 - rank2) == file1 - file2) {
+				return 1;
+			}
+		}
+		else {
+			if ((rank2 - rank1) == file1 - file2) {
+				return 1;
+			}
+		}
+	}
+	
+	return 0;
 }
 
 
@@ -110,13 +154,78 @@ void PositionSystemInit() {
 				control++;
 			}
 			knight_control_map[sqr] = control;
+
+			// generate which squares a pawn can be on to control this square
+
+			U64 white_control = 0ULL;
+			U64 black_control = 0ULL;
+			if (rank < 6) {
+				if (file < 7) {
+					set_bit(white_control, sqr + 9);
+				} if (file > 0) {
+					set_bit(white_control, sqr + 7);
+				}
+			} if (rank > 1) {
+				if (file < 7) {
+					set_bit(black_control, sqr - 7);
+				} if (file > 0) {
+					set_bit(black_control, sqr - 9);
+				}
+			}
+			PawnControlBB[WHITE][sqr] = white_control;
+			PawnControlBB[BLACK][sqr] = black_control;
 		}
 	}
+
+	// Init between bitboards
+	for (int sq1 = 0; sq1 < 64; sq1++) {
+		for (int sq2 = 0; sq2 < 64; sq2++) {
+			BetweenBB[sq1][sq2] = 0ULL;
+			if (!aligned(sq1, sq2)) {
+				continue;
+			}
+			U64 AttackBB;
+			if (sq1 % 8 == sq2 % 8 || sq1 / 8 == sq2 / 8) {
+				AttackBB = attacks_bb(ROOK, sq1, square_bb(sq2)) & attacks_bb(ROOK, sq2, square_bb(sq1));
+			} else {
+				AttackBB = attacks_bb(BISHOP, sq1, square_bb(sq2)) & attacks_bb(BISHOP, sq2, square_bb(sq1));
+			}
+			BetweenBB[sq1][sq2] = AttackBB;
+			BetweenBB[sq1][sq2] |= square_bb(sq2);
+		}
+	}
+	//U64 test = attacks_bb(ROOK, sq1, square_bb(sq2)) & attacks_bb(ROOK, sq2, square_bb(sq1));
+	//DebugOutputBB(test);
+}
+
+
+static inline void RecalculateTotalBitmasks(Position* pos) {
+	pos->black_all = pos->blackPawns | pos->blackBishops | pos->blackKing | pos->blackKnights | pos->blackQueens | pos->blackRooks;
+	pos->white_all = pos->whitePawns | pos->whiteBishops | pos->whiteKing | pos->whiteKnights | pos->whiteQueens | pos->whiteRooks;
+
+	pos->pieceBB[PAWN] = pos->whitePawns | pos->blackPawns;
+	pos->pieceBB[KNIGHT] = pos->whiteKnights | pos->blackKnights;
+	pos->pieceBB[BISHOP] = pos->whiteBishops | pos->blackBishops;
+	pos->pieceBB[ROOK] = pos->whiteRooks | pos->blackRooks;
+	pos->pieceBB[QUEEN] = pos->whiteQueens | pos->blackQueens;
+	pos->pieceBB[KING] = pos->whiteKing | pos->blackKing;
+
+	pos->colorBB[WHITE] = pos->white_all;
+	pos->colorBB[BLACK] = pos->black_all;
+
+	pos->pieceBB[ANY] = pos->colorBB[WHITE] | pos->colorBB[BLACK];
+
+	pos->blockers_for_king[WHITE] = 0ULL;
+	pos->blockers_for_king[BLACK] = 0ULL;
 }
 
 
 
+
 void PositionInit(Position* pos) {
+	memset(pos->pieceBB, 0ULL, sizeof(U64) * 7);
+	memset(pos->colorBB, 0ULL, sizeof(U64) * 2);
+	
 	pos->whitePawns = 0ULL;
 	pos->whiteRooks = 0ULL;
 	pos->whiteKnights = 0ULL;
@@ -133,13 +242,13 @@ void PositionInit(Position* pos) {
 
 	pos->castling_rights = WHITE_CASTLE_KINGSIDE | WHITE_CASTLE_QUEENSIDE | BLACK_CASTLE_KINGSIDE | BLACK_CASTLE_QUEENSIDE;
 	pos->en_passant_square = 0;
-	pos->white_turn = 1;
+	pos->turn = WHITE;
 	pos->is_check = 0;
 	pos->castled = 0;
 }
 
 
-U16 CreateMove(char from, char to) {
+U16 CreateMove(U16 from, U16 to) {
 	U16 res = to;
 	res <<= 6;
 	res |= from;
@@ -147,9 +256,41 @@ U16 CreateMove(char from, char to) {
 }
 
 
-static inline void RecalculateTotalBitmasks(Position *pos) {
-	pos->black_all = pos->blackPawns | pos->blackBishops | pos->blackKing | pos->blackKnights | pos->blackQueens | pos->blackRooks;
-	pos->white_all = pos->whitePawns | pos->whiteBishops | pos->whiteKing | pos->whiteKnights | pos->whiteQueens | pos->whiteRooks;
+
+void RecalculateBlockers(Position* pos, Color color) {
+	U64 blockers = 0ULL;
+	U64 king_bb = color == WHITE ? pos->whiteKing : pos->blackKing;// Pieces(pos, KING, color);
+	U16 king_pos = lsb(king_bb);
+
+	U64 piece_bbs[3];
+	piece_bbs[0] = Pieces(pos, ROOK, color == WHITE ? BLACK : WHITE);
+	piece_bbs[1] = Pieces(pos, BISHOP, color == WHITE ? BLACK : WHITE);
+	piece_bbs[2] = Pieces(pos, QUEEN, color == WHITE ? BLACK : WHITE);
+
+	
+	for (int i = 0; i < 3; i++) {
+		U64 pieces = piece_bbs[i];
+		while (pieces) {
+			int sqr = pop_lsb(&pieces);
+			PieceType type = i == 0 ? ROOK : i == 1 ? BISHOP : QUEEN;
+
+			U64 between = BetweenBB[sqr][king_pos];
+			U64 att_bb = attacks_bb(type, sqr, 0ULL);
+
+			between &= pos->colorBB[color];
+			between &= ~(king_bb);
+
+			// we now have all the pieces between the sniper and the king. If there is exactly ONE piece
+			// of our same color, the king will be in check if it moves, so we add it to our bitboard of blockers.
+			between &= att_bb;
+			if (between) {
+				if (!more_than_one(between)) {
+					set_bit(blockers, lsb(between));
+				}
+			}
+		}
+	}
+	pos->blockers_for_king[color] = blockers;
 }
 
 
@@ -176,7 +317,7 @@ void PositionMakeMove(Position* pos, U16 move) {
 		pos->castling_rights &= ~(BLACK_CASTLE_KINGSIDE | BLACK_CASTLE_QUEENSIDE);
 	}
 	
-	if (pos->white_turn) {
+	if (pos->turn == WHITE) {
 		// castling
 		if (special_type == CASTLING) {
 			pop_bit(pos->whiteKing, from);
@@ -349,17 +490,72 @@ void PositionMakeMove(Position* pos, U16 move) {
 		set_bit(pos->black_all, to);
 	}
 	RecalculateTotalBitmasks(pos);
-	if (pos->white_turn) {
-		pos->white_turn = 0;
+	
+	if (pos->turn == WHITE) {
+		pos->turn = BLACK;
 	}
 	else {
-		pos->white_turn = 1;
+		pos->turn = WHITE;
 	}
+
+	pos->is_check = PositionIsCheck(pos, pos->turn);
+
+	pos->second_last_move = pos->last_move;
+	pos->last_move = move;
 }
 
 
+U64 attacks_bb(PieceType pt, int square, U64 occupied) {
+	U64 res = 0ULL;
+	switch (pt) {
+	case ROOK:
+		// do attacks inclide the occupied square itself..?
+		for (int direction_ind = 0; direction_ind < 4; direction_ind++) {
+			// loop to end of board
+			for (int offset = 0; offset < num_squares_to_edge[square][direction_ind]; offset++) {
+				int target_square = square + directions[direction_ind] * (offset + 1);
+
+				set_bit(res, target_square);
+				
+				if (occupied & (1ULL << target_square)) {
+					break;
+				}
+
+			}
+		}
+		return res;
+	case BISHOP:
+		// do attacks inclide the occupied square itself..?
+		for (int direction_ind = 4; direction_ind < 8; direction_ind++) {
+			// loop to end of board
+			for (int offset = 0; offset < num_squares_to_edge[square][direction_ind]; offset++) {
+				int target_square = square + directions[direction_ind] * (offset + 1);
+
+				set_bit(res, target_square);
+				
+				if (occupied & (1ULL << target_square)) {
+					break;
+				}
+			}
+		}
+		return res;
+	case QUEEN:
+		return attacks_bb(ROOK, square, occupied) | attacks_bb(BISHOP, square, occupied);
+	case KNIGHT:
+		return precomputed_knight_moves[square];
+	case PAWN:
+		return res;
+	case KING:
+		return res;
+	}
+	return res;
+}
+
+
+
+
 void PositionInitStartPos(Position*pos) {
-	
+
 	set_bit(pos->whiteRooks, a1);
 	set_bit(pos->whiteKnights, b1);
 	set_bit(pos->whiteBishops, c1);
@@ -404,70 +600,73 @@ void PositionInitStartPos(Position*pos) {
 	set_bit(pos->whiteQueens, b6);
 	set_bit(pos->blackPawns, h2);
 	*/	
-	pos->black_all = (pos->blackPawns | pos->blackBishops | pos->blackKing | pos->blackKnights | pos->blackQueens | pos->blackRooks);
-	pos->white_all = (pos->whitePawns | pos->whiteBishops | pos->whiteKing | pos->whiteKnights | pos->whiteQueens | pos->whiteRooks);
 
-	pos->white_turn = 1;
+	pos->turn = WHITE;
 	pos->castling_rights = WHITE_CASTLE_KINGSIDE | WHITE_CASTLE_QUEENSIDE | BLACK_CASTLE_KINGSIDE | BLACK_CASTLE_QUEENSIDE;
 	pos->en_passant_square = 0;
 	pos->castled = 0;
+	pos->is_check = 0;
+	pos->last_move = 0;
+	pos->second_last_move = 0;
+
+	RecalculateTotalBitmasks(pos);
 }
 
 
 
-CArray *PositionGenerateMoves(Position* position, int is_white) {
+CArray *PositionGenerateMoves(Position* position, Color turn) {
 	CArray *moves = malloc(sizeof(CArray));
 	CArray_init(moves, sizeof(U16));
 	// rooks
-	U64 rooks = is_white ? position->whiteRooks : position->blackRooks;
+	U64 rooks = turn == WHITE ? position->whiteRooks : position->blackRooks;
 	while (rooks) {
 		int piece_pos = pop_lsb(&rooks);
-		GenerateSlidingMoves(position, piece_pos, is_white, moves, 1, 0);
+		GenerateSlidingMoves(position, piece_pos, turn, moves, 1, 0);
 	}
 	// queens
-	U64 queens = is_white ? position->whiteQueens : position->blackQueens;
+	U64 queens = turn == WHITE ? position->whiteQueens : position->blackQueens;
 	while (queens) {
 		int piece_pos = pop_lsb(&queens);
-		GenerateSlidingMoves(position, piece_pos, is_white, moves, 1, 1);
+		GenerateSlidingMoves(position, piece_pos, turn, moves, 1, 1);
 	}
 	// bishops
-	U64 bishops = is_white ? position->whiteBishops : position->blackBishops;
+	U64 bishops = turn == WHITE ? position->whiteBishops : position->blackBishops;
 	while (bishops) {
 		int piece_pos = pop_lsb(&bishops);
-		GenerateSlidingMoves(position, piece_pos, is_white, moves, 0, 1);
+		GenerateSlidingMoves(position, piece_pos, turn, moves, 0, 1);
 	}
 	// Knights.... ugh
-	U64 knights = is_white ? position->whiteKnights : position->blackKnights;
+	U64 knights = turn == WHITE ? position->whiteKnights : position->blackKnights;
 	while (knights) {
 		int piece_pos = pop_lsb(&knights);
-		GenerateKnightMoves(position, piece_pos, is_white, moves);
+		GenerateKnightMoves(position, piece_pos, turn, moves);
 	}
-	U64 pawns = is_white ? position->whitePawns : position->blackPawns;
+	U64 pawns = turn == WHITE ? position->whitePawns : position->blackPawns;
 	while (pawns) {
 		int piece_pos = pop_lsb(&pawns);
-		GeneratePawnMoves(position, piece_pos, is_white, moves);
+		GeneratePawnMoves(position, piece_pos, turn, moves);
 	}
-	U64 king_bb = is_white ? position->whiteKing : position->blackKing;
-	GenerateKingMoves(position, king_bb, is_white, moves);
+	U64 king_bb = turn == WHITE ? position->whiteKing : position->blackKing;
+	GenerateKingMoves(position, king_bb, turn, moves);
 
 	return moves;
 }
 
 
-inline int friendly_piece_on_square(Position* position, int target_square, int is_white) {
-	if ((is_white && get_bit(position->white_all, target_square)) ||
-		(!is_white && get_bit(position->black_all, target_square))) {
+inline int friendly_piece_on_square(Position* position, int target_square, Color turn) {
+	if ((turn == WHITE && get_bit(position->white_all, target_square)) ||
+		(turn == BLACK && get_bit(position->black_all, target_square))) {
 		return 1;
 	}
 	return 0;
 }
 
-inline int enemy_piece_on_square(Position* position, int target_square, int is_white) {
-	return friendly_piece_on_square(position, target_square, !is_white);
+inline int enemy_piece_on_square(Position* position, int target_square, Color turn) {
+	return friendly_piece_on_square(position, target_square, turn == WHITE ? BLACK : WHITE);
 }
 
 
-void GenerateSlidingMoves(Position *position, int piece_pos, int is_white, CArray *moves, char gen_straight_moves, char gen_diag_moves) {
+void GenerateSlidingMoves(Position *position, int piece_pos, Color turn, CArray *moves, char gen_straight_moves, char gen_diag_moves) {
 	// first four directions
 	int start_ind = gen_straight_moves ? 0 : 4;
 	int end_ind = gen_diag_moves ? 8 : 4;
@@ -478,7 +677,7 @@ void GenerateSlidingMoves(Position *position, int piece_pos, int is_white, CArra
 			int target_square = piece_pos + directions[direction_ind] * (offset+1);
 
 			// Check if theres a piece of your own color
-			if (friendly_piece_on_square(position, target_square, is_white)) {
+			if (friendly_piece_on_square(position, target_square, turn)) {
 				break;
 			}
 
@@ -486,7 +685,7 @@ void GenerateSlidingMoves(Position *position, int piece_pos, int is_white, CArra
 			U16 move = CreateMove(piece_pos, target_square);
 			CArray_push_back(moves, &move);
 			
-			if (enemy_piece_on_square(position, target_square, is_white)) {
+			if (enemy_piece_on_square(position, target_square, turn)) {
 				break;
 			}
 		}
@@ -494,11 +693,11 @@ void GenerateSlidingMoves(Position *position, int piece_pos, int is_white, CArra
 }
 
 
-void GenerateKnightMoves(Position* position, int piece_pos, int is_white, CArray* moves) {
+void GenerateKnightMoves(Position* position, int piece_pos, Color turn, CArray* moves) {
 	U64 attacks = precomputed_knight_moves[piece_pos];
 	while (attacks) {
 		int target_square = pop_lsb(&attacks);
-		if (friendly_piece_on_square(position, target_square, is_white)) {
+		if (friendly_piece_on_square(position, target_square, turn)) {
 			continue;
 		}
 		U16 move = CreateMove(piece_pos, target_square);
@@ -520,10 +719,10 @@ static inline void GenerateAndAppendPawnPromotions(U16 move, CArray* moves) {
 }
 
 
-void GeneratePawnMoves(Position* position, int piece_pos, int is_white, CArray* moves) {
+void GeneratePawnMoves(Position* position, int piece_pos, Color turn, CArray* moves) {
 	U64 all_pieces_bb = position->white_all | position->black_all;
 	U16 move;
-	if (is_white) {
+	if (turn == WHITE) {
 		if (!get_bit(all_pieces_bb, piece_pos - 8)) {
 			move = CreateMove(piece_pos, piece_pos - 8);
 			if (piece_pos / 8 == 1) {
@@ -594,59 +793,59 @@ void GeneratePawnMoves(Position* position, int piece_pos, int is_white, CArray* 
 	}
 }
 
-void GenerateKingMoves(Position* position, U64 king_bb, int is_white, CArray* moves) {
+void GenerateKingMoves(Position* position, U64 king_bb, Color turn, CArray* moves) {
 	U16 move;
 	char piece_pos = lsb(king_bb);
 
 	int target_square;
 	if ((piece_pos + 1) % 8 != 0) {
 		target_square = piece_pos + 1;
-		if (!friendly_piece_on_square(position, target_square, is_white)) {
+		if (!friendly_piece_on_square(position, target_square, turn)) {
 			move = CreateMove(piece_pos, target_square);
 			CArray_push_back(moves, &move);
 		}
 		if (piece_pos + 9 < 64) {
 			target_square = piece_pos + 9;
-			if (!friendly_piece_on_square(position, target_square, is_white)) {
+			if (!friendly_piece_on_square(position, target_square, turn)) {
 				move = CreateMove(piece_pos, target_square);
 				CArray_push_back(moves, &move);
 			}
 		}
 	} if (piece_pos + 8 < 64) {
 		target_square = piece_pos + 8;
-		if (!friendly_piece_on_square(position, target_square, is_white)) {
+		if (!friendly_piece_on_square(position, target_square, turn)) {
 			move = CreateMove(piece_pos, target_square);
 			CArray_push_back(moves, &move);
 		}
 		if (piece_pos % 8 != 0) {
 			target_square = piece_pos + 7;
-			if (!friendly_piece_on_square(position, target_square, is_white)) {
+			if (!friendly_piece_on_square(position, target_square, turn)) {
 				move = CreateMove(piece_pos, target_square);
 				CArray_push_back(moves, &move);
 			}
 		}
 	} if (piece_pos % 8 != 0) {
 		target_square = piece_pos - 1;
-		if (!friendly_piece_on_square(position, target_square, is_white)) {
+		if (!friendly_piece_on_square(position, target_square, turn)) {
 			move = CreateMove(piece_pos, target_square);
 			CArray_push_back(moves, &move);
 		}
 		if (piece_pos - 9 > 0) {
 			target_square = piece_pos - 9;
-			if (!friendly_piece_on_square(position, target_square, is_white)) {
+			if (!friendly_piece_on_square(position, target_square, turn)) {
 				move = CreateMove(piece_pos, target_square);
 				CArray_push_back(moves, &move);
 			}
 		}
 	} if (piece_pos - 8 > 0) {
 		target_square = piece_pos - 8;
-		if (!friendly_piece_on_square(position, target_square, is_white)) {
+		if (!friendly_piece_on_square(position, target_square, turn)) {
 			move = CreateMove(piece_pos, target_square);
 			CArray_push_back(moves, &move);
 		}
 		if (piece_pos % 8 != 7) {
 			target_square = piece_pos - 7;
-			if (!friendly_piece_on_square(position, target_square, is_white)) {
+			if (!friendly_piece_on_square(position, target_square, turn)) {
 				move = CreateMove(piece_pos, target_square);
 				CArray_push_back(moves, &move);
 			}
@@ -655,13 +854,13 @@ void GenerateKingMoves(Position* position, U64 king_bb, int is_white, CArray* mo
 	// castling
 	
 	// kingside
-	const int KINGSIDE_RIGHTS = is_white ? WHITE_CASTLE_KINGSIDE : BLACK_CASTLE_KINGSIDE;
-	const int QUEENSIDE_RIGHTS= is_white ? WHITE_CASTLE_QUEENSIDE : BLACK_CASTLE_QUEENSIDE;
+	const int KINGSIDE_RIGHTS  = turn == WHITE ? WHITE_CASTLE_KINGSIDE : BLACK_CASTLE_KINGSIDE;
+	const int QUEENSIDE_RIGHTS = turn == WHITE ? WHITE_CASTLE_QUEENSIDE : BLACK_CASTLE_QUEENSIDE;
 	U64 all_pieces = position->white_all | position->black_all;
 	if (position->castling_rights & KINGSIDE_RIGHTS) {
 		int kingside_g_square;
 		int kingside_f_square;
-		if (is_white) {
+		if (turn == WHITE) {
 			kingside_g_square = g1;
 			kingside_f_square = f1;
 		}
@@ -674,24 +873,28 @@ void GenerateKingMoves(Position* position, U64 king_bb, int is_white, CArray* mo
 		if ((all_pieces & (1ULL << kingside_g_square))==0 &&
 			(all_pieces & (1ULL << kingside_f_square))==0) {
 			// can't castle kingside position startpos moves b1c3 c7c5 g1f3 b8c6 e2e3 a7a6 d2d3 g8f6 c1d2 b7b5 f1e2 d7d6 e1g1 c8g4 h2h3 b5b4 c3b1 g4f3 e2f3 d6d5 f1e1 c6e5 e3e4 d5d4 d2f4 e5f3 d1f3 a8a7 e4e5 f6d5 f4h6
-			move = CreateMove(is_white ? e1 : e8, kingside_g_square);
+			move = CreateMove(turn == WHITE ? e1 : e8, kingside_g_square);
 			move |= CASTLING;
 			CArray_push_back(moves, &move);
 		}
 	}
 	if (position->castling_rights & QUEENSIDE_RIGHTS) {
+		int queenside_b_square;
 		int queenside_c_square;
 		int queenside_d_square;
-		if (is_white) {
+		if (turn == WHITE) {
+			queenside_b_square = b1;
 			queenside_c_square = c1;
 			queenside_d_square = d1;
 		} else {
+			queenside_b_square = b8;
 			queenside_c_square = c8;
 			queenside_d_square = d8;
 		}
-		if ((all_pieces & (1ULL << queenside_c_square)) == 0 &&
-			(all_pieces & (1ULL << queenside_d_square)) == 0) {
-			move = CreateMove(is_white ? e1 : e8, queenside_c_square);
+		if ((all_pieces & square_bb(queenside_c_square)) == 0 &&
+			(all_pieces & square_bb(queenside_d_square)) == 0 &&
+			(all_pieces & square_bb(queenside_b_square)) == 0) {
+			move = CreateMove(turn == WHITE ? e1 : e8, queenside_c_square);
 			move |= CASTLING;
 			CArray_push_back(moves, &move);
 		}
@@ -726,9 +929,9 @@ U16 get_special_type(U16 move) {
 }
 
 
-static int CheckResponsesForKingCapture(Position* position, U16 king_sqr, int is_white) {
+static int CheckResponsesForKingCapture(Position* position, U16 king_sqr, Color turn) {
 	// Yikes... heres where i need the make move unmake move shit
-	CArray *responses = PositionGenerateMoves(position, is_white ? 1 : 0);
+	CArray *responses = PositionGenerateMoves(position, turn);
 	for (int response_ind = 0; response_ind < responses->size; response_ind++) {
 		U16 response = *(U16*)CArray_get(responses, response_ind);
 		// check if the destination square is the square of the king
@@ -742,113 +945,114 @@ static int CheckResponsesForKingCapture(Position* position, U16 king_sqr, int is
 }
 
 
-static void PositionIsCheck(Position* position, int is_white) {
+// Returns number of pieces attacking king
+int PositionIsCheck(Position* position, Color turn) {
+	U64 king_bb = position->pieceBB[KING] & position->colorBB[turn];
+	U64 square_attackers = attackers_to(position, lsb(king_bb), position->white_all | position->black_all);
+	square_attackers &= position->colorBB[!turn];
 
+	if (more_than_one(square_attackers)) {
+		return 2;
+	}
+	return square_attackers != 0;
 }
 
+
+U64 attackers_to(Position *position, int target, U64 occupied) {
+	U64 res = 0ULL;
+	res |= PawnControlBB[WHITE][target] & Pieces(position, PAWN, WHITE);
+	res |= PawnControlBB[BLACK][target] & Pieces(position, PAWN, BLACK);
+	res |= precomputed_knight_moves[target] & position->pieceBB[KNIGHT];
+	res |= attacks_bb(ROOK, target, occupied) & (position->whiteRooks | position->blackRooks | position->whiteQueens | position->blackQueens);
+	res |= attacks_bb(BISHOP, target, occupied) & (position->whiteBishops | position->blackBishops | position->whiteQueens | position->blackQueens);
+	res |= attacks_bb(KNIGHT, target, occupied) & (position->whiteKnights | position->blackKnights);
+	// add king attacks next
+	return res;
+}
+
+
+U64 Pieces(Position *position, PieceType pt, Color color) {
+	return position->pieceBB[pt] & position->colorBB[color];
+}
+
+
+int does_piece_attack_square(Position* position, PieceType pt, int piece_pos, int target) {
+	return square_bb(target) & attacks_bb(pt, piece_pos, position->pieceBB[ANY]);
+}
+
+int does_piece_attack_bb(Position* position, PieceType pt, int piece_pos, U64 target) {
+	return target & attacks_bb(pt, piece_pos, position->pieceBB[ANY]);
+}
+
+
+// Just king moves and regular piece moves for now
+static int Legal(Position* position, U16 move) {
+	int king_square = lsb(Pieces(position, KING, position->turn));
+
+	// En passant is legal if king is not attacked after move is made (rare case so this is ok)
+	if (get_special_type(move) == EN_PASSANT) {
+		// idfk bro LMAO
+	}
+	
+	if (get_special_type(move) == CASTLING) {
+		U64 attacks = 0ULL;
+		int sqr1, sqr2;
+		if (to_sqr(move) > from_sqr(move)) {
+			sqr1 = from_sqr(move) + 1;
+			sqr2 = from_sqr(move) + 2;
+		}
+		else {
+			sqr1 = from_sqr(move) - 1;
+			sqr2 = from_sqr(move) - 2;
+		}
+		U64 all_pieces = position->white_all | position->black_all;
+		attacks |= attackers_to(position, from_sqr(move), all_pieces);
+		attacks |= attackers_to(position, sqr1, all_pieces);
+		attacks |= attackers_to(position, sqr2, all_pieces);
+		attacks &= Pieces(position, ANY, position->turn ^ 1);
+		return attacks == 0;
+	}
+	// king move is legal if the destination square is undefended
+	if (from_sqr(move) == king_square) {
+
+		U64 square_attackers = attackers_to(position, to_sqr(move), (position->white_all | position->black_all) ^ square_bb(from_sqr(move)));
+		square_attackers &= position->colorBB[position->turn == WHITE ? BLACK : WHITE];
+		return square_attackers == 0;
+	}
+
+	// Code here is for normal pieces
+	// First see if king is in check. If they are, you can only make moves to capture pieces or block the check
+	if (position->is_check) {
+		U64 king_attackers = attackers_to(position, king_square, (position->pieceBB[ANY])) & position->colorBB[!position->turn];
+		if (more_than_one(king_attackers)) {
+			return 0;
+		}
+		int pos = lsb(king_attackers);
+		if (to_sqr(move) != pos && !(square_bb(to_sqr(move)) & BetweenBB[pos][king_square])) {
+			return 0;
+		}
+	}
+
+	// PS: Need logic for blocking checks with pieces!
+	
+	if (!(position->blockers_for_king[position->turn] & square_bb(from_sqr(move))) ||
+		(aligned(from_sqr(move),to_sqr(move)) && aligned(from_sqr(move), king_square) && aligned(to_sqr(move),king_square))) {
+		return 1;
+	}
+	return 0;
+}
+
+
 void PositionRemoveIllegalMoves(Position* position, CArray* moves) {
-	U64 king_bb = position->white_turn ? position->whiteKing : position->blackKing;
 
 	for (int i = 0; i < moves->size; i++) {
 		// this should probably be outer loop
-		U16 king_sqr = lsb(king_bb);
-
 		U16 move = *(U16*)CArray_get(moves, i);
-		U16 special = get_special_type(move);
-		Position copy;
-		
-		if (special == CASTLING && 1 == 0) {
-			int legal = 1;
-			memcpy(&copy, position, sizeof(Position));
-			// check if you're in check (can't castle out of check)
-			CArray *responses = PositionGenerateMoves(&copy, copy.white_turn ? 0 : 1);
-			for (int response_ind = 0; response_ind < responses->size; response_ind++) {
-				U16 response = *(U16*)CArray_get(responses, response_ind);
-				// check if the destination square is the square of the king
-				if (to_sqr(response) == king_sqr) {
-					legal = 0;
-					break;
-				}
-			}
-			CArray_terminate(responses);
-			if (!legal) {
-				CArray_remove(moves, i);
-				i--;
-				continue;
-			}
-			memcpy(&copy, position, sizeof(Position));
-			U16 temp_move;
-			if (to_sqr(move) == g1) {
-				temp_move = CreateMove(e1, f1);
-			} else if (to_sqr(move) == c1) {
-				temp_move = CreateMove(e1, d1);
-			} else if (to_sqr(move) == g8) {
-				temp_move = CreateMove(e8, f8);
-			} else if (to_sqr(move) == c8) {
-				temp_move = CreateMove(e8, d8);
-			} else {
-				printf("ERROR!ERROR!ERROR!ERROR!\n");
-			}
-			PositionMakeMove(&copy, temp_move);
-			// check if you're in check (can't castle out of check
-			responses = PositionGenerateMoves(&copy, copy.white_turn ? 0 : 1);
-			for (int response_ind = 0; response_ind < responses->size; response_ind++) {
-				U16 response = *(U16*)CArray_get(responses, response_ind);
-				// check if the destination square is the square of the king
-				if (to_sqr(response) == to_sqr(temp_move)) {
-					legal = 0;
-					break;
-				}
-			}
-			CArray_terminate(responses);
-			if (!legal) {
-				CArray_remove(moves, i);
-				i--;
-				continue;
-			}
-		}
-		
 
-
-		
-		// try some knight bb tomfoolery first things first... cause its fast kinda...
-		/*
-		U64 knight_bb = position->white_turn ? copy.blackKnights : copy.whiteKnights;
-		int legal = 1;
-		while (knight_bb) {
-			int square = pop_lsb(&knight_bb);
-			if (precomputed_knight_moves[square] & king_bb) {
-				CArray_remove(moves, i);
-				i--;
-				legal = 0;
-				break;
-			}
+		if (!Legal(position, move)) {
+			CArray_remove(moves, i);
+			i--;
 		}
-		if (!legal) {
-			break;
-		}
-		*/
-
-		// Yikes... heres where i need the make move unmake move shit
-		// position startpos moves e2e4 f7f5 g1f3 g8f6 f1c4 e7e5 e1g1 f8c5 b1c3
-
-		memcpy(&copy, position, sizeof(Position));
-		PositionMakeMove(&copy, move);		
-		
-		if (get_bit(king_bb, from_sqr(move))) {
-			king_sqr = to_sqr(move);
-		}
-		CArray* responses = PositionGenerateMoves(&copy, copy.white_turn);
-		for (int response_ind = 0; response_ind < responses->size; response_ind++) {
-			U16 response = *(U16*)CArray_get(responses, response_ind);
-			// check if the destination square is the square of the king
-			if (to_sqr(response) == king_sqr) {
-				//printf("Removed %d to %d\n", from_sqr(move), to_sqr(move));
-				CArray_remove(moves, i);
-				i--;
-				break;
-			}
-		}
-		CArray_terminate(responses);
+		continue;
 	}
 }

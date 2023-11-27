@@ -9,14 +9,12 @@
 SearchNode MiniMax(Position* position, int depth, int maximizing_player, int alpha, int beta) {
 	SearchNode res = { 0,0 };
 	
-	CArray *candidates = PositionGenerateMoves(position, maximizing_player);
+	CArray *candidates = PositionGenerateMoves(position, maximizing_player ? WHITE : BLACK);
 	Position copy;
 	PositionRemoveIllegalMoves(position, candidates);
 	
 	if (candidates->size == 0) {
 		CArray_terminate(candidates);
-		memcpy(&copy, position, sizeof(Position));
-		CArray *responses = PositionGenerateMoves(&copy, copy.white_turn ? 0 : 1);
 		
 		U16 king_sqr;
 		if (maximizing_player) {
@@ -25,15 +23,7 @@ SearchNode MiniMax(Position* position, int depth, int maximizing_player, int alp
 			king_sqr = lsb(position->blackKing);
 		}
 
-		int checkmate = 0;
-		for (int response_ind = 0; response_ind < responses->size; response_ind++) {
-			U16 response = *(U16*)CArray_get(responses, response_ind);
-			// check if the destination square is the square of the king
-			if (to_sqr(response) == king_sqr) {
-				checkmate = 1;
-				break;
-			}
-		} if (checkmate) {
+		if (PositionIsCheck(position, position->turn)) {
 			if (maximizing_player) {
 				res.eval = -INF + 100 - depth;
 			} else {
@@ -42,7 +32,6 @@ SearchNode MiniMax(Position* position, int depth, int maximizing_player, int alp
 		} else {
 			res.eval = 0;
 		}
-		CArray_terminate(responses);
 		res.move = CreateMove(h1, h1);
 		return res;
 	} if (depth == 0) {
@@ -51,6 +40,33 @@ SearchNode MiniMax(Position* position, int depth, int maximizing_player, int alp
 		return res;
 	}
 	res.move = *(U16*)CArray_back(candidates);
+
+	// sort moves based on how likely they are to be best
+	if (position->last_move!=0) {
+		int recaptures = 0;
+		int normal_captures = 0;
+		int checks = 0;
+		for (int i = 0; i < candidates->size; i++) {
+			U16 move = *(U16*)CArray_get(candidates, i);
+
+			if (to_sqr(move) == to_sqr(position->last_move)) {
+				if (i != 0) {
+					CArray_swap(candidates, recaptures, i);
+				}
+				recaptures++;
+			} else if (position->colorBB[!position->turn] & square_bb(to_sqr(move))) {
+				CArray_swap(candidates, recaptures + normal_captures, i);
+				normal_captures++;
+			} else {
+				int gives_check = does_piece_attack_bb(position, PositionGetPiece(position, from_sqr(move)), to_sqr(move), position->pieceBB[KING] & position->colorBB[!position->turn]);
+				if (gives_check) {
+					CArray_swap(candidates, recaptures + normal_captures+checks, i);
+					checks++;
+				}
+			}
+		}
+	}
+
 
 	if (maximizing_player) {
 		int max_eval = -INF;
@@ -77,7 +93,6 @@ SearchNode MiniMax(Position* position, int depth, int maximizing_player, int alp
 		for (int ind = 0; ind < candidates->size; ind++) {
 			U16 move = *(U16*)CArray_get(candidates, ind);
 			U16 special = get_special_type(move);
-
 			memcpy(&copy, position, sizeof(Position));
 			PositionMakeMove(&copy, move);
 			SearchNode node = MiniMax(&copy, depth - 1, 1, alpha, beta);

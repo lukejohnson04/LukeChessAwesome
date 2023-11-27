@@ -40,6 +40,10 @@ enum {
 #define set_bit(bitboard, square) (bitboard |= (1ULL << square))
 #define get_bit(bitboard, square) (bitboard & (1ULL << square))
 #define pop_bit(bitboard, square) (get_bit(bitboard, square) ? bitboard ^= (1ULL << square) : 0)
+#define square_bb(square) (1ULL << square)
+// handy trick to see if there is more than one bit
+#define more_than_one(bb) (bb & (bb - 1))
+
 
 
 inline char lsb(U64 bb) {
@@ -55,6 +59,14 @@ inline char pop_lsb(U64 *bb) {
 	return a;
 }
 
+inline U16 pop_count(U64 bb) {
+	U16 ans = 0;
+	while (bb) {
+		pop_lsb(&bb);
+		ans++;
+	}
+	return ans;
+}
 
 inline void DebugOutputBB(U64 bb) {
 	printf("\n");

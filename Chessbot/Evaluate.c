@@ -72,26 +72,33 @@ void EvalSystemInit() {
 	*/
 }
 
-static int CountEval(Position* position, U64* head, int is_white, int* major_count, int *minor_count) {
+static int CountEval(Position* position, U64* head, Color turn, int* major_count, int *minor_count, int *passed_bonus) {
 	int eval = 0;
 	U64 pawns = *(head + 1);
 	while (pawns) {
 		int square = pop_lsb(&pawns);
 		eval += 1000;
-		if (is_white) {
-			eval += pawn_map[63 - (square)] * 150;
+		if (turn == WHITE) {
+			eval += pawn_map[63 - (square)] * 75;
 		} else {
-			eval += pawn_map[square] * 150;
+			eval += pawn_map[square] * 75;
 		}
 		// passed pawns
-		U64 opposite_pawns = is_white ? position->blackPawns : position->whitePawns;
+		U64 opposite_pawns = turn == WHITE ? position->blackPawns : position->whitePawns;
 		int row = square % 8;
 		if ((opposite_pawns & (FileABB << row)) == 0) {
-			eval += 200;
-			if ((row != 7) && (opposite_pawns & (FileABB << (row + 1))) == 0) {
-				eval += 400;
-			} if ((row != 0) && (opposite_pawns & (FileABB << (row - 1))) == 0) {
-				eval += 400;
+			*passed_bonus = 100;
+			int right_side_passed = 0;
+			int left_side_passed = 0;
+			if ((row == 7) || (opposite_pawns & (FileABB << (row + 1))) == 0) {
+				right_side_passed = 1;
+			} if ((row == 0) || (opposite_pawns & (FileABB << (row - 1))) == 0) {
+				left_side_passed = 1;
+			}
+			if (left_side_passed && right_side_passed) {
+				*passed_bonus += 1125;
+			} else if (left_side_passed || right_side_passed) {
+				*passed_bonus += 300;
 			}
 		}
 	}
@@ -102,7 +109,7 @@ static int CountEval(Position* position, U64* head, int is_white, int* major_cou
 		U64 blocking_pieces = position->white_all & position->black_all;
 		// open or semi open files
 		blocking_pieces &= (FileABB << (square % 8));
-		blocking_pieces &= is_white ? ~(Rank1BB & Rank2BB) : ~(Rank7BB & Rank8BB);
+		blocking_pieces &= turn == WHITE ? ~(Rank1BB & Rank2BB) : ~(Rank7BB & Rank8BB);
 		int cnt = 0;
 		while (blocking_pieces) {
 			pop_lsb(&blocking_pieces);
@@ -115,17 +122,27 @@ static int CountEval(Position* position, U64* head, int is_white, int* major_cou
 			eval += 450;
 		}
 		eval += 5000;
+		// how many pieces you're controlling?
+		U64 att = attacks_bb(ROOK, square, position->pieceBB[ANY]);
+		eval += pop_count(att) * 225;
 	}
 	U64 knights = *(head + 3);
 	while (knights) {
 		(*minor_count)++;
 		int square = pop_lsb(&knights);
-		eval += 3000 + (knight_control_map[square] * 150);
+		eval += 3000 + ((knight_control_map[square]-3) * 100);
+
+		U64 att = precomputed_knight_moves[square] & position->colorBB[!turn];
+		eval += pop_count(att) * 125;
 	}
 	U64 bishops = *(head + 4);
 	while (bishops) {
 		(*minor_count)++;
-		pop_lsb(&bishops);
+		int square = pop_lsb(&bishops);
+		// squares it controls
+		U64 att = attacks_bb(BISHOP, square, position->pieceBB[ANY]^square_bb(square));
+		eval += (pop_count(att) - 4) * 150;
+		eval += (pop_count(att & position->colorBB[!turn])) * 225;
 		eval += 3250;
 	}
 	U64 queens = *(head + 5);
@@ -157,8 +174,11 @@ int FlatEvaluate(Position *pos) {
 	int black_majors = 0;
 	int black_minors = 0;
 
-	whiteMaterial = CountEval(pos, &pos->white_all, 1, &white_majors, &white_minors);
-	blackMaterial = CountEval(pos, &pos->black_all, 0, &black_majors, &black_minors);
+	int white_passed_pawn_bonus = 0;
+	int black_passed_pawn_bonus = 0;
+
+	whiteMaterial = CountEval(pos, &pos->white_all, WHITE, &white_majors, &white_minors, &white_passed_pawn_bonus);
+	blackMaterial = CountEval(pos, &pos->black_all, BLACK, &black_majors, &black_minors, &black_passed_pawn_bonus);
 
 	int piece_count_total = white_minors + black_minors + white_majors + black_majors;
 	
@@ -199,11 +219,26 @@ int FlatEvaluate(Position *pos) {
 	}
 	
 	if (gamestate == ENDGAME) {
+		// passed pawn bonus in endgame
+		white_passed_pawn_bonus *= 3;
+		black_passed_pawn_bonus *= 3;
+		whiteMaterial += white_passed_pawn_bonus;
+		blackMaterial += black_passed_pawn_bonus;
 		// usher king to edge of board in endgame
 		if (whiteMaterial - blackMaterial > 5000) {
 			whiteMaterial += CalcEvalOpponentKingDriveToEdge(black_king) * 800;
 		} else if (blackMaterial - whiteMaterial > 5000) {
 			blackMaterial += CalcEvalOpponentKingDriveToEdge(white_king) * 800;
+		}
+		U64 white_pawns = pos->pieceBB[PAWN] & pos->colorBB[WHITE];
+		while (white_pawns) {
+			int sqr = pop_lsb(&white_pawns);
+			whiteMaterial += num_squares_to_edge[sqr][0] * 600;
+		}
+		U64 black_pawns = pos->pieceBB[PAWN] & pos->colorBB[BLACK];
+		while (black_pawns) {
+			int sqr = pop_lsb(&black_pawns);
+			blackMaterial += num_squares_to_edge[sqr][1] * 600;
 		}
 	}
 	
