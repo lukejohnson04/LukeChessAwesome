@@ -18,11 +18,11 @@
 // remember this is upside down!!!
 const char pawn_map[] = {
 	0,0,0,0,0,0,0,0,
-	1,2,3,4,4,3,2,1,
-	1,3,3,5,5,3,3,1,
-	1,2,6,9,9,6,3,1,
-	1,2,5,7,7,5,2,1,
-	3,3,4,5,5,4,3,3,
+	1,2,2,2,2,2,2,1,
+	1,2,2,4,4,2,2,1,
+	1,2,4,6,6,4,2,1,
+	1,2,4,6,6,4,2,1,
+	2,3,2,4,4,2,2,2,
 	7,7,7,7,7,7,7,7,
 	9,9,9,9,9,9,9,9
 };
@@ -72,22 +72,45 @@ void EvalSystemInit() {
 	*/
 }
 
+
 static int CountEval(Position* position, U64* head, Color turn, int* major_count, int *minor_count, int *passed_bonus) {
 	int eval = 0;
 	U64 pawns = *(head + 1);
 	while (pawns) {
-		int square = pop_lsb(&pawns);
+		int square = lsb(pawns);
+		pop_bit(pawns, square);
 		eval += 1000;
 		if (turn == WHITE) {
-			eval += pawn_map[63 - (square)] * 75;
+			eval += (pawn_map[63 - (square)]-3) * 150;
 		} else {
-			eval += pawn_map[square] * 75;
+			eval += (pawn_map[square]-3) * 150;
 		}
+
+		int row = square % 8;
+		// doubled pawns
+		U64 similar_pawns = (position->pieceBB[PAWN] & position->colorBB[turn]) ^ square_bb(square);
+		similar_pawns &= (FileABB << row);
+		if (more_than_one(similar_pawns)) {
+			eval -= 250;
+		}
+		// see if pawn is defended by another pawn
+		// Pawn chains: this implementation is too slow. must be optimized
+		
+		/*
+		int pawn_protectors = attackers_to(position, square, 0ULL) & similar_pawns;
+		if (pawn_protectors) {
+			if (more_than_one(pawn_protectors)) {
+				eval += 250;
+			} else {
+				eval += 150;
+			}
+		}
+		*/
+
 		// passed pawns
 		U64 opposite_pawns = turn == WHITE ? position->blackPawns : position->whitePawns;
-		int row = square % 8;
 		if ((opposite_pawns & (FileABB << row)) == 0) {
-			*passed_bonus = 100;
+			(*passed_bonus) = 50;
 			int right_side_passed = 0;
 			int left_side_passed = 0;
 			if ((row == 7) || (opposite_pawns & (FileABB << (row + 1))) == 0) {
@@ -96,9 +119,9 @@ static int CountEval(Position* position, U64* head, Color turn, int* major_count
 				left_side_passed = 1;
 			}
 			if (left_side_passed && right_side_passed) {
-				*passed_bonus += 1125;
+				(*passed_bonus) += 450;
 			} else if (left_side_passed || right_side_passed) {
-				*passed_bonus += 300;
+				(*passed_bonus) += 300;
 			}
 		}
 	}
@@ -109,31 +132,43 @@ static int CountEval(Position* position, U64* head, Color turn, int* major_count
 		U64 blocking_pieces = position->white_all & position->black_all;
 		// open or semi open files
 		blocking_pieces &= (FileABB << (square % 8));
-		blocking_pieces &= turn == WHITE ? ~(Rank1BB & Rank2BB) : ~(Rank7BB & Rank8BB);
+		blocking_pieces &= turn == WHITE ? ~(Rank1BB) : ~(Rank7BB);
 		int cnt = 0;
 		while (blocking_pieces) {
 			pop_lsb(&blocking_pieces);
 			cnt++;
 		}
-		if (cnt == 2) {
+		if (cnt == 1) {
 			eval += 150;
-		}
-		else if (cnt == 1) {
-			eval += 450;
+		} else if (cnt == 0) {
+			eval += 300;
 		}
 		eval += 5000;
-		// how many pieces you're controlling?
+		// x ray king?
+		U64 rays = attacks_bb(ROOK, square, 0ULL);
 		U64 att = attacks_bb(ROOK, square, position->pieceBB[ANY]);
-		eval += pop_count(att) * 225;
+		if (rays & (turn == WHITE ? position->blackKing : position->whiteKing)) {
+			int pop = pop_count(att);
+			if (pop == 0) {
+				eval += 375;
+			}
+			else if (pop == 1) {
+				eval += 250;
+			} else {
+				eval += 100;
+			}
+		}
+		eval += pop_count(att) * 75;
 	}
 	U64 knights = *(head + 3);
 	while (knights) {
 		(*minor_count)++;
 		int square = pop_lsb(&knights);
-		eval += 3000 + ((knight_control_map[square]-3) * 100);
+		int kn_eval = 3000 + ((knight_control_map[square] - 5) * 120);
 
 		U64 att = precomputed_knight_moves[square] & position->colorBB[!turn];
-		eval += pop_count(att) * 125;
+		kn_eval += pop_count(att) * 60;
+		eval += kn_eval;
 	}
 	U64 bishops = *(head + 4);
 	while (bishops) {
@@ -141,8 +176,8 @@ static int CountEval(Position* position, U64* head, Color turn, int* major_count
 		int square = pop_lsb(&bishops);
 		// squares it controls
 		U64 att = attacks_bb(BISHOP, square, position->pieceBB[ANY]^square_bb(square));
-		eval += (pop_count(att) - 4) * 150;
-		eval += (pop_count(att & position->colorBB[!turn])) * 225;
+		eval += (pop_count(att) - 4) * 100;
+		eval += (pop_count(att & position->colorBB[!turn])) * 75;
 		eval += 3250;
 	}
 	U64 queens = *(head + 5);
@@ -154,6 +189,7 @@ static int CountEval(Position* position, U64* head, Color turn, int* major_count
 
 	return eval;
 }
+
 
 int CalcEvalOpponentKingDriveToEdge(char king_pos) {
 	int opponentKingFile = king_pos % 8;
@@ -168,6 +204,37 @@ int CalcEvalOpponentKingDriveToEdge(char king_pos) {
 int FlatEvaluate(Position *pos) {
 	int blackMaterial = 0;
 	int whiteMaterial = 0;
+
+	/*
+	pure materialistic evaluation
+	
+	int material[2] = {0};
+	for (int color = 0; color < 2; color++) {
+		U64 pieces = pos->colorBB[color];
+		while (pieces) {
+			int sqr = pop_lsb(&pieces);
+			PieceType pt = PositionGetPiece(pos, sqr);
+			switch (pt) {
+			case PAWN:
+				material[color] += 1000;
+				break;
+			case KNIGHT:
+				material[color] += 3000;
+				break;
+			case QUEEN:
+				material[color] += 9250;
+				break;
+			case ROOK:
+				material[color] += 5000;
+				break;
+			case BISHOP:
+				material[color] += 3000;
+				break;
+			}
+		}
+	}
+	return material[0] - material[1];
+	*/
 	
 	int white_majors = 0;
 	int white_minors = 0;
@@ -242,37 +309,99 @@ int FlatEvaluate(Position *pos) {
 		}
 	}
 	
-	U64 white_pieces = pos->white_all;
 
-	while (white_pieces) { 
-		char sqr = pop_lsb(&white_pieces);
-		int bonus = 0;
-		int dist = MAX(abs((sqr / 8) - (black_king / 8)), abs((sqr % 8) - (black_king % 8)));
-		if (dist==3) {
-			bonus += 200;
-		} else if (dist <= 2) {
-			bonus += 350;
-		} if (sqr & pos->whitePawns) {
-			bonus /= 2;
+	// Defenders and attackers near king
+	{
+		U64 white_king_bb = pos->pieceBB[KING] & pos->colorBB[WHITE];
+		U64 black_king_bb = pos->pieceBB[KING] & pos->colorBB[BLACK];
+		int white_king_sqr = lsb(white_king_bb);
+		int black_king_sqr = lsb(black_king_bb);
+
+		U64 all_pieces = (pos->pieceBB[ANY] ^ (pos->pieceBB[PAWN] & pos->pieceBB[KING]));
+		U64 white_pieces = all_pieces & pos->colorBB[WHITE];
+		U64 black_pieces = all_pieces & pos->colorBB[BLACK];
+
+		int white_attackers = 0;
+		int white_defenders = 0;
+		int black_attackers = 0;
+		int black_defenders = 0;
+		
+		while (white_pieces) {
+			int sqr = pop_lsb(&white_pieces);
+			int attack_dist = MAX(abs((sqr % 8) - (black_king_sqr % 8)), abs((sqr / 8) - (black_king_sqr / 8)));
+			int defend_dist = MAX(abs((sqr % 8) - (white_king_sqr % 8)), abs((sqr / 8) - (white_king_sqr / 8)));
+
+			if (defend_dist <= 4) {
+				white_defenders++;
+			} if (attack_dist <= 4) {
+				white_attackers++;
+			} else {
+				// see if x rays
+				PieceType piece = PositionGetPiece(pos, sqr);
+				if (piece == BISHOP || piece == ROOK || piece == QUEEN) {
+					U64 att_ray = attacks_bb(piece, sqr, 0ULL);
+					att_ray &= BetweenBB[sqr][black_king];
+					if (att_ray) {
+						// x rays but how many pieces are between them?
+						att_ray &= (~black_king_bb);
+						att_ray &= pos->pieceBB[ANY];
+						if (!more_than_one(att_ray)) {
+							white_attackers++;
+							whiteMaterial += 250;
+						}
+					}
+				}
+			}
 		}
-		// king safety
-		whiteMaterial += bonus;
+		while (black_pieces) {
+			int sqr = pop_lsb(&black_pieces);
+			int attack_dist = MAX(abs((sqr % 8) - (white_king_sqr % 8)), abs((sqr / 8) - (white_king_sqr / 8)));
+			int defend_dist = MAX(abs((sqr % 8) - (black_king_sqr % 8)), abs((sqr / 8) - (black_king_sqr / 8)));
+
+			if (defend_dist <= 4) {
+				black_defenders++;
+			} if (attack_dist <= 4) {
+				black_attackers++;
+			} else {
+				// see if x rays
+				PieceType piece = PositionGetPiece(pos, sqr);
+				if (piece == BISHOP || piece == ROOK || piece == QUEEN) {
+					U64 att_ray = attacks_bb(piece, sqr, 0ULL);
+					att_ray &= BetweenBB[sqr][white_king];
+					if (att_ray) {
+						// x rays but how many pieces are between them?
+						att_ray &= (~white_king_bb);
+						att_ray &= pos->pieceBB[ANY];
+						if (!more_than_one(att_ray)) {
+							black_attackers++;
+							blackMaterial += 250;
+						}
+					}
+				}
+			}
+		}
+		int white_attack_surplus = white_attackers - black_defenders;
+		int black_attack_surplus = black_attackers - white_defenders;
+		if (white_attack_surplus > 0) {
+			// 750, 1250, 1750, 2250
+			int bonus = 750;
+			while (white_attack_surplus) {
+				white_attack_surplus--;
+				whiteMaterial += bonus;
+				bonus += 500;
+			}
+		}
+		if (black_attack_surplus > 0) {
+			// 750, 1250, 1750, 2250
+			int bonus = 750;
+			while (black_attack_surplus) {
+				black_attack_surplus--;
+				blackMaterial += bonus;
+				bonus += 500;
+			}
+		}
 	}
-	U64 black_pieces = pos->black_all;
-	while (black_pieces) {
-		char sqr = pop_lsb(&black_pieces);
-		int bonus = 0;
-		int dist = MAX(abs((sqr / 8) - (white_king / 8)), abs((sqr % 8) - (white_king % 8)));
-		if (dist == 3) {
-			bonus += 200;
-		}
-		else if (dist <= 2) {
-			bonus += 350;
-		}if (sqr & pos->whitePawns) {
-			bonus /= 2;
-		}
-		blackMaterial += bonus;
-	}
+
 	/*
 	
 	int white_king_pos = lsb(pos->bb_pieces[KING] & PositionColor(*pos, PIECE_WHITE));
@@ -317,6 +446,11 @@ int FlatEvaluate(Position *pos) {
 		}
 	}
 	*/
-	
+	if (pos->turn == WHITE) {
+		whiteMaterial += 250;
+	}
+	else {
+		blackMaterial += 250;
+	}
 	return whiteMaterial - blackMaterial;
 }

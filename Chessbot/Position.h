@@ -64,6 +64,10 @@ typedef enum {
 	BLACK
 } Color;
 
+typedef struct {
+	U16 moves[218];
+	int count;
+} Moves;
 
 typedef struct {
 
@@ -125,8 +129,6 @@ int PositionIsCheck(Position* position, Color turn);
 void PositionMakeMove(Position* pos, U16 move);
 
 
-
-
 inline PieceType PositionGetPiece(Position* position, U16 square) {
 	U64 bb = square_bb(square);
 	for (int i = 1; i < 7; i++) {
@@ -137,12 +139,28 @@ inline PieceType PositionGetPiece(Position* position, U16 square) {
 	return 0;
 }
 
+
+inline U64 GenKingAttacksBB(U64 king_bb) {
+	if ((king_bb & FileHBB) == 0) {
+		king_bb |= (king_bb << 1);
+	} if ((king_bb & FileABB) == 0) {
+		king_bb |= (king_bb >> 1);
+	}
+	king_bb |= (king_bb << 8);
+	king_bb |= (king_bb >> 8);
+	return king_bb;
+}
+
+
+
+
 void RecalculateBlockers(Position* pos, Color color);
 
 int aligned(U16 sq1, U16 sq2);
 
-char num_squares_to_edge[64][8];
-char knight_control_map[64];
+extern char num_squares_to_edge[64][8];
+extern char knight_control_map[64];
+extern U64 BetweenBB[64][64];
 //extern char bishop_control_map[64];
 //extern char queen_control_map[64];
 

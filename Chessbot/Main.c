@@ -2,7 +2,7 @@
 #include <stdbool.h>
 #include <string.h>
 #include <stdint.h>
-#include "Board.h"
+
 #include "Evaluate.h"
 #include "c_array.h"
 #include "Position.h"
@@ -168,8 +168,6 @@ void ReadMoves(char* data) {
 	//PositionRemoveIllegalMoves(&position, moves);
 	//printf("%jd legal moves\n", moves->size);
 	//CArray_terminate(moves);
-	
-	RecalculateBlockers(&position, position.turn);
 
 	//DebugOutputBB(position.blockers_for_king[WHITE]);
 	//DebugOutputBB(position.blockers_for_king[BLACK]);

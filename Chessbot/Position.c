@@ -30,6 +30,7 @@ const U64 not_ab_file = 18229723555195321596ULL;
 #define CAPTURE_QUEEN 5
 
 
+char num_squares_to_edge[64][8];
 char knight_control_map[64];
 
 U64 BetweenBB[64][64];
@@ -509,7 +510,7 @@ U64 attacks_bb(PieceType pt, int square, U64 occupied) {
 	U64 res = 0ULL;
 	switch (pt) {
 	case ROOK:
-		// do attacks inclide the occupied square itself..?
+		// do attacks include the occupied square itself..?
 		for (int direction_ind = 0; direction_ind < 4; direction_ind++) {
 			// loop to end of board
 			for (int offset = 0; offset < num_squares_to_edge[square][direction_ind]; offset++) {
@@ -517,7 +518,7 @@ U64 attacks_bb(PieceType pt, int square, U64 occupied) {
 
 				set_bit(res, target_square);
 				
-				if (occupied & (1ULL << target_square)) {
+				if (occupied & square_bb(target_square)) {
 					break;
 				}
 
@@ -533,7 +534,7 @@ U64 attacks_bb(PieceType pt, int square, U64 occupied) {
 
 				set_bit(res, target_square);
 				
-				if (occupied & (1ULL << target_square)) {
+				if (occupied & square_bb(target_square)) {
 					break;
 				}
 			}
@@ -618,35 +619,40 @@ CArray *PositionGenerateMoves(Position* position, Color turn) {
 	CArray *moves = malloc(sizeof(CArray));
 	CArray_init(moves, sizeof(U16));
 	// rooks
-	U64 rooks = turn == WHITE ? position->whiteRooks : position->blackRooks;
+	U64 rooks = position->pieceBB[ROOK] & position->colorBB[turn];
 	while (rooks) {
-		int piece_pos = pop_lsb(&rooks);
+		int piece_pos = lsb(rooks);
+		pop_bit(rooks, piece_pos);
 		GenerateSlidingMoves(position, piece_pos, turn, moves, 1, 0);
 	}
 	// queens
-	U64 queens = turn == WHITE ? position->whiteQueens : position->blackQueens;
+	U64 queens = position->pieceBB[QUEEN] & position->colorBB[turn];
 	while (queens) {
-		int piece_pos = pop_lsb(&queens);
+		int piece_pos = lsb(queens);
+		pop_bit(queens, piece_pos);
 		GenerateSlidingMoves(position, piece_pos, turn, moves, 1, 1);
 	}
 	// bishops
-	U64 bishops = turn == WHITE ? position->whiteBishops : position->blackBishops;
+	U64 bishops = position->pieceBB[BISHOP] & position->colorBB[turn];
 	while (bishops) {
-		int piece_pos = pop_lsb(&bishops);
+		int piece_pos = lsb(bishops);
+		pop_bit(bishops, piece_pos);
 		GenerateSlidingMoves(position, piece_pos, turn, moves, 0, 1);
 	}
 	// Knights.... ugh
-	U64 knights = turn == WHITE ? position->whiteKnights : position->blackKnights;
+	U64 knights = position->pieceBB[KNIGHT] & position->colorBB[turn];
 	while (knights) {
-		int piece_pos = pop_lsb(&knights);
+		int piece_pos = lsb(knights);
+		pop_bit(knights, piece_pos);
 		GenerateKnightMoves(position, piece_pos, turn, moves);
 	}
-	U64 pawns = turn == WHITE ? position->whitePawns : position->blackPawns;
+	U64 pawns = position->pieceBB[PAWN] & position->colorBB[turn];
 	while (pawns) {
-		int piece_pos = pop_lsb(&pawns);
+		int piece_pos = lsb(pawns);
+		pop_bit(pawns, piece_pos);
 		GeneratePawnMoves(position, piece_pos, turn, moves);
 	}
-	U64 king_bb = turn == WHITE ? position->whiteKing : position->blackKing;
+	U64 king_bb = position->pieceBB[KING] & position->colorBB[turn];
 	GenerateKingMoves(position, king_bb, turn, moves);
 
 	return moves;
@@ -764,14 +770,14 @@ void GeneratePawnMoves(Position* position, int piece_pos, Color turn, CArray* mo
 			}
 			else {
 				CArray_push_back(moves, &move);
-				if (piece_pos / 8 == 1 && get_bit(all_pieces_bb, piece_pos + 16) == 0) {
+				if (get_bit(all_pieces_bb, piece_pos + 16) == 0 && get_bit(Rank2BB, piece_pos)) {
 					move = CreateMove(piece_pos, piece_pos + 16);
 					CArray_push_back(moves, &move);
 				}
 			}
 		} if (piece_pos % 8 != 0 && (get_bit(position->white_all, piece_pos + 7) || piece_pos + 7 == position->en_passant_square)) {
 			move = CreateMove(piece_pos, piece_pos + 7);
-			if (piece_pos / 8 == 6) {
+			if (get_bit(Rank7BB,piece_pos)) {
 				GenerateAndAppendPawnPromotions(move, moves);
 			} else {
 				if (piece_pos + 7 == position->en_passant_square) {
@@ -929,22 +935,6 @@ U16 get_special_type(U16 move) {
 }
 
 
-static int CheckResponsesForKingCapture(Position* position, U16 king_sqr, Color turn) {
-	// Yikes... heres where i need the make move unmake move shit
-	CArray *responses = PositionGenerateMoves(position, turn);
-	for (int response_ind = 0; response_ind < responses->size; response_ind++) {
-		U16 response = *(U16*)CArray_get(responses, response_ind);
-		// check if the destination square is the square of the king
-		if (to_sqr(response) == king_sqr) {
-			CArray_terminate(responses);
-			return 1;
-		}
-	}
-	CArray_terminate(responses);
-	return 0;
-}
-
-
 // Returns number of pieces attacking king
 int PositionIsCheck(Position* position, Color turn) {
 	U64 king_bb = position->pieceBB[KING] & position->colorBB[turn];
@@ -967,6 +957,7 @@ U64 attackers_to(Position *position, int target, U64 occupied) {
 	res |= attacks_bb(BISHOP, target, occupied) & (position->whiteBishops | position->blackBishops | position->whiteQueens | position->blackQueens);
 	res |= attacks_bb(KNIGHT, target, occupied) & (position->whiteKnights | position->blackKnights);
 	// add king attacks next
+	res |= GenKingAttacksBB(square_bb(target)) & position->pieceBB[KING];
 	return res;
 }
 

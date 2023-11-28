@@ -62,7 +62,7 @@ inline char pop_lsb(U64 *bb) {
 inline U16 pop_count(U64 bb) {
 	U16 ans = 0;
 	while (bb) {
-		pop_lsb(&bb);
+		pop_bit(bb, lsb(bb));
 		ans++;
 	}
 	return ans;
@@ -78,4 +78,3 @@ inline void DebugOutputBB(U64 bb) {
 	}
 	printf("\n");
 }
-

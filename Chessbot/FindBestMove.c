@@ -6,6 +6,17 @@
 #include <stdlib.h>
 
 
+//typedef struct {
+//	U16 moves[218];
+//	int count;
+//} Moves;
+//
+//void AddMove(Moves* moves, U16 move) {
+//	moves->moves[moves->count] = move;
+//	moves->count++;
+//}
+//
+
 SearchNode MiniMax(Position* position, int depth, int maximizing_player, int alpha, int beta) {
 	SearchNode res = { 0,0 };
 	
@@ -42,7 +53,7 @@ SearchNode MiniMax(Position* position, int depth, int maximizing_player, int alp
 	res.move = *(U16*)CArray_back(candidates);
 
 	// sort moves based on how likely they are to be best
-	if (position->last_move!=0) {
+	if (position->last_move !=0) {
 		int recaptures = 0;
 		int normal_captures = 0;
 		int checks = 0;
@@ -76,6 +87,7 @@ SearchNode MiniMax(Position* position, int depth, int maximizing_player, int alp
 			memcpy(&copy, position, sizeof(Position));
 			PositionMakeMove(&copy, move);
 			SearchNode node = MiniMax(&copy, depth - 1, 0, alpha, beta);
+			//printf("New best move: %d to %d\tEval: %d\n", from_sqr(move), to_sqr(move), res.eval);
 			if (node.eval > max_eval) {
 				max_eval = node.eval;
 				res.eval = max_eval;

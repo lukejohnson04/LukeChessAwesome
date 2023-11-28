@@ -16,6 +16,7 @@ void CArray_init(CArray* arr, const size_t elemSize) {
 	arr->elemSize = elemSize;
 	arr->size = 0;
 	arr->capacity = 0;
+	CArray_reserve(arr, 16);
 }
 
 void CArray_terminate(CArray* arr) {
@@ -25,7 +26,6 @@ void CArray_terminate(CArray* arr) {
 	memset(arr->data, 0, sizeof(arr->elemSize * arr->capacity));
 	free(arr->data);
 	free(arr);
-	arr = NULL;
 }
 
 
