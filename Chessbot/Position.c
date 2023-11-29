@@ -301,6 +301,7 @@ void PositionInit(Position* pos) {
 	
 	pos->king_squares[0] = 0;
 	pos->king_squares[1] = 0;
+	memset(pos->board, 0, sizeof(char) * 64);
 }
 
 
@@ -356,6 +357,8 @@ static inline void MovePiece(Position* pos, U16 from, U16 to, PieceType pt, Colo
 	U64 move_bb = (square_bb(from) | square_bb(to));
 	pos->pieceBB[pt] ^= move_bb;
 	pos->colorBB[color] ^= move_bb;
+	pos->board[from] = ANY;
+	pos->board[to] = pt | (color << 4);
 }
 
 
@@ -394,10 +397,11 @@ void PositionMakeMove(Position* pos, U16 move) {
 
 	Color color = pos->turn;
 	// captures
-	if (get_bit(pos->colorBB[!color], to)) {
+	if (pos->board[to] != ANY) {
 		pop_bit(pos->colorBB[!color], to);
 		PieceType pt = PositionGetPiece(pos, to);
 		pop_bit(pos->pieceBB[pt], to);
+		pos->board[to] = ANY;
 	}
 	PieceType pt = PositionGetPiece(pos, from);
 	MovePiece(pos, from, to, pt, color);
@@ -415,9 +419,11 @@ void PositionMakeMove(Position* pos, U16 move) {
 	}
 	
 	if (special_type == PROMOTION) {
+		// just make sure these work later cuz they dont now lol
 		U16 promotion_type = get_promotion_type(move);
 		pop_bit(pos->pieceBB[PAWN], from);
 		pop_bit(pos->colorBB[color], from);
+		pos->board[from] = ANY;
 		// change these to put piece
 		if (promotion_type == PROMOTE_QUEEN) {
 			set_bit(pos->pieceBB[QUEEN], to);
@@ -445,6 +451,7 @@ void PositionMakeMove(Position* pos, U16 move) {
 				}
 				pop_bit(pos->pieceBB[PAWN], capture_square);
 				pop_bit(pos->colorBB[!color], capture_square);
+				pos->board[capture_square] = ANY;
 			} else if (abs(from - to) == 16) {
 				int sqr = to + (color == WHITE ? 8 : -8);
 				pos->en_passant_square = sqr;
@@ -566,6 +573,7 @@ static inline void PositionPutPiece(Position* pos, PieceType pt, Color color, U1
 	set_bit(pos->pieceBB[pt], sqr);
 	set_bit(pos->colorBB[color], sqr);
 	set_bit(pos->pieceBB[ANY], sqr);
+	pos->board[sqr] = pt | (color << 4);
 }
 
 void PositionLoadFen(Position *pos, const char* fen) {
@@ -786,20 +794,21 @@ static inline void GenerateAndAppendPawnPromotions(U16 move, Moves* moves) {
 void GeneratePawnMoves(Position* position, int piece_pos, Color turn, Moves* moves) {
 	U64 all_pieces_bb = position->pieceBB[ANY];
 	U16 move;
+	U64 bb = square_bb(piece_pos);
 	if (turn == WHITE) {
 		if (!get_bit(all_pieces_bb, piece_pos - 8)) {
 			move = CreateMove(piece_pos, piece_pos - 8);
-			if (piece_pos / 8 == 1) {
+			if (bb & Rank7BB) {
 				GenerateAndAppendPawnPromotions(move, moves);
 			} else {
 				AddMove(moves, move);
-				if (piece_pos / 8 == 6 && get_bit(all_pieces_bb, piece_pos - 16) == 0) {
+				if ((bb & Rank2BB) && get_bit(all_pieces_bb, piece_pos - 16) == 0) {
 					// double pawn push
 					move = CreateMove(piece_pos, piece_pos - 16);
 					AddMove(moves, move);
 				}
 			}
-		} if (piece_pos % 8 != 0 && (get_bit(position->colorBB[BLACK], piece_pos - 9) || piece_pos - 9 == position->en_passant_square)) {
+		} if (!(bb & FileABB) && (get_bit(position->colorBB[BLACK], piece_pos - 9) || piece_pos - 9 == position->en_passant_square)) {
 			move = CreateMove(piece_pos, piece_pos - 9);
 			if (piece_pos / 8 == 1) {
 				GenerateAndAppendPawnPromotions(move, moves);
@@ -809,7 +818,7 @@ void GeneratePawnMoves(Position* position, int piece_pos, Color turn, Moves* mov
 				}
 				AddMove(moves, move);
 			}
-		} if (piece_pos % 8 != 7 && (get_bit(position->colorBB[BLACK], piece_pos - 7) || piece_pos - 7 == position->en_passant_square)) {
+		} if (!(bb & FileHBB) && (get_bit(position->colorBB[BLACK], piece_pos - 7) || piece_pos - 7 == position->en_passant_square)) {
 			move = CreateMove(piece_pos, piece_pos - 7);
 			if (piece_pos / 8 == 1) {
 				GenerateAndAppendPawnPromotions(move, moves);

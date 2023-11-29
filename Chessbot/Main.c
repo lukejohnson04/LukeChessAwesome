@@ -111,7 +111,7 @@ void ReadMoves(char* data) {
 	char* it = data;
 
 	Position position;
-	char fen[] = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+	const char fen[] = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 	PositionLoadFen(&position, fen);
 
 
@@ -164,8 +164,7 @@ void ReadMoves(char* data) {
 	}
 	//DebugOutputBB(position.blockers_for_king[WHITE]);
 	//DebugOutputBB(position.blockers_for_king[BLACK]);
-	int maximizing = position.turn == WHITE ? 1 : 0;
-	SearchNode head = MiniMax(&position, 6, maximizing, -INF, INF);
+	SearchNode head = MiniMax(&position, 6, position.turn == WHITE ? 1 : 0, -INF, INF);
 	printf("Best move has eval: %d\n", head.eval);
 	BestMoveOutput(head.move);
 }

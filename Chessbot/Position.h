@@ -97,6 +97,8 @@ typedef struct {
 	U64 blockers_for_king[2];
 	int king_squares[2];
 
+	char board[64];
+
 	Color turn;
 	int is_check;
 	int castling_rights;
@@ -144,6 +146,7 @@ int IsMoveLegal(Position* position, U16 move);
 
 
 inline PieceType PositionGetPiece(Position* position, U16 square) {
+	return position->board[square] & 7;
 	U64 bb = square_bb(square);
 	for (int i = 1; i < 7; i++) {
 		if (position->pieceBB[i] & bb) {
