@@ -40,6 +40,11 @@ U64 LineBB[64][64];
 U64 BetweenBB[64][64];
 U64 PawnControlBB[2][64];
 
+
+const char startpos_fen[] = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+
+
+
 void print_bitboard(U64 bitboard)
 {
 	printf("\n");
@@ -274,16 +279,6 @@ void DebugOutputPosition(Position *pos) {
 
 
 static inline void RecalculateTotalBitmasks(Position* pos) {
-	pos->pieceBB[PAWN] = pos->whitePawns | pos->blackPawns;
-	pos->pieceBB[KNIGHT] = pos->whiteKnights | pos->blackKnights;
-	pos->pieceBB[BISHOP] = pos->whiteBishops | pos->blackBishops;
-	pos->pieceBB[ROOK] = pos->whiteRooks | pos->blackRooks;
-	pos->pieceBB[QUEEN] = pos->whiteQueens | pos->blackQueens;
-	pos->pieceBB[KING] = pos->whiteKing | pos->blackKing;
-
-
-	pos->colorBB[WHITE] = pos->whitePawns | pos->whiteBishops | pos->whiteKing | pos->whiteKnights | pos->whiteQueens | pos->whiteRooks;
-	pos->colorBB[BLACK] = pos->blackPawns | pos->blackBishops | pos->blackKing | pos->blackKnights | pos->blackQueens | pos->blackRooks;
 
 	pos->pieceBB[ANY] = pos->colorBB[WHITE] | pos->colorBB[BLACK];
 
@@ -297,20 +292,6 @@ static inline void RecalculateTotalBitmasks(Position* pos) {
 void PositionInit(Position* pos) {
 	memset(pos->pieceBB, 0ULL, sizeof(U64) * 7);
 	memset(pos->colorBB, 0ULL, sizeof(U64) * 2);
-	
-	pos->whitePawns = 0ULL;
-	pos->whiteRooks = 0ULL;
-	pos->whiteKnights = 0ULL;
-	pos->whiteBishops = 0ULL;
-	pos->whiteQueens = 0ULL;
-	pos->whiteKing = 0ULL;
-
-	pos->blackPawns = 0ULL;
-	pos->blackRooks = 0ULL;
-	pos->blackKnights = 0ULL;
-	pos->blackBishops = 0ULL;
-	pos->blackQueens = 0ULL;
-	pos->blackKing = 0ULL;
 
 	pos->castling_rights = WHITE_CASTLE_KINGSIDE | WHITE_CASTLE_QUEENSIDE | BLACK_CASTLE_KINGSIDE | BLACK_CASTLE_QUEENSIDE;
 	pos->en_passant_square = 0;
@@ -337,7 +318,7 @@ U16 CreateMove(U16 from, U16 to) {
 
 void RecalculateBlockers(Position* pos, Color color) {
 	U64 blockers = 0ULL;
-	U64 king_bb = color == WHITE ? pos->whiteKing : pos->blackKing;// Pieces(pos, KING, color);
+	U64 king_bb = square_bb(pos->king_squares[color]);// Pieces(pos, KING, color);
 	U16 king_pos = lsb(king_bb);
 
 	U64 piece_bbs[3];
@@ -374,6 +355,26 @@ void RecalculateBlockers(Position* pos, Color color) {
 	pos->blockers_for_king[color] = blockers;
 }
 
+static inline void MovePiece(Position* pos, U16 from, U16 to, PieceType pt, Color color) {
+	U64 move_bb = (square_bb(from) | square_bb(to));
+	pos->pieceBB[pt] ^= move_bb;
+	pos->colorBB[color] ^= move_bb;
+	//pos->colorBB[color] &= ~(square_bb(from));
+	//pos->colorBB[color] |= square_bb(to);
+	//DebugOutputBB(pos->colorBB[color]);
+	//DebugOutputBB(pos->colorBB[color]);
+}
+
+
+static inline void NegateCastling(Position *pos, Color color) {
+	if (color == WHITE) {
+		pos->castling_rights &= ~(WHITE_CASTLE_KINGSIDE | WHITE_CASTLE_QUEENSIDE);
+	}
+	else {
+		pos->castling_rights &= ~(BLACK_CASTLE_KINGSIDE | BLACK_CASTLE_QUEENSIDE);
+	}
+}
+
 
 void PositionMakeMove(Position* pos, U16 move) {
 	short capture_type = 0;
@@ -400,178 +401,69 @@ void PositionMakeMove(Position* pos, U16 move) {
 		pos->en_passant_square = 0;
 	}
 
-	if (pos->turn == WHITE) {
-		// castling
-		if (special_type == CASTLING) {
-			pop_bit(pos->whiteKing, from);
-			if (to == g1) {
-				set_bit(pos->whiteKing, g1);
-
-				pop_bit(pos->whiteRooks, h1);
-				set_bit(pos->whiteRooks, f1);
-			}
-			else {
-				set_bit(pos->whiteKing, c1);
-
-				pop_bit(pos->whiteRooks, a1);
-				set_bit(pos->whiteRooks, d1);
-			}
-			pos->castling_rights &= ~(WHITE_CASTLE_KINGSIDE | WHITE_CASTLE_QUEENSIDE);
-			pos->castled |= WHITE_CASTLED;
-			pos->king_squares[WHITE] = to;
-		} else if (special_type == PROMOTION) {
-			U16 promotion_type = get_promotion_type(move);
-			pop_bit(pos->whitePawns, from);
-			if (promotion_type == PROMOTE_QUEEN) {
-				set_bit(pos->whiteQueens, to);
-			} else if (promotion_type == PROMOTE_KNIGHT) {
-				set_bit(pos->whiteKnights, to);
-			} else if (promotion_type == PROMOTE_BISHOP) {
-				set_bit(pos->whiteBishops, to);
-			} else if (promotion_type == PROMOTE_ROOK) {
-				set_bit(pos->whiteRooks, to);
-			}
-		} else {		
-			if (get_bit(pos->whitePawns, from)) {
-				pop_bit(pos->whitePawns, from);
-				set_bit(pos->whitePawns, to);
-				// en passant square
-				if (special_type == EN_PASSANT) {
-					int capture_square = to + 8;
-					pop_bit(pos->blackPawns, capture_square);
-				} else if ((from - to) == 16) {
-					pos->en_passant_square = from - 8;
-				}
-			} if (get_bit(pos->whiteKnights, from)) {
-				pop_bit(pos->whiteKnights, from);
-				set_bit(pos->whiteKnights, to);
-			} else if (get_bit(pos->whiteQueens, from)) {
-				pop_bit(pos->whiteQueens, from);
-				set_bit(pos->whiteQueens, to);
-			} else if (get_bit(pos->whiteBishops, from)) {
-				pop_bit(pos->whiteBishops, from);
-				set_bit(pos->whiteBishops, to);
-			} else if (get_bit(pos->whiteRooks, from)) {
-				pop_bit(pos->whiteRooks, from);
-				set_bit(pos->whiteRooks, to);
-			} else if (from == pos->king_squares[WHITE]) {
-				pop_bit(pos->whiteKing, from);
-				set_bit(pos->whiteKing, to);
-				pos->king_squares[WHITE] = to;
-				pos->castling_rights &= ~(WHITE_CASTLE_KINGSIDE | WHITE_CASTLE_QUEENSIDE);
-			}
-		}
-
-		// capture black piece
-		if (get_bit(pos->colorBB[BLACK], to)) {
-			if (get_bit(pos->blackPawns, to)) {
-				pop_bit(pos->blackPawns, to);
-			}
-			else if (get_bit(pos->blackKnights, to)) {
-				pop_bit(pos->blackKnights, to);
-			}
-			else if (get_bit(pos->blackQueens, to)) {
-				pop_bit(pos->blackQueens, to);
-			}
-			else if (get_bit(pos->blackBishops, to)) {
-				pop_bit(pos->blackBishops, to);
-			}
-			else if (get_bit(pos->blackRooks, to)) {
-				pop_bit(pos->blackRooks, to);
-			}
-			else if (get_bit(pos->blackKing, to)) {
-				pop_bit(pos->blackKing, to);
-			}
-		}
+	Color color = pos->turn;
+	// captures
+	if (get_bit(pos->colorBB[!color], to)) {
+		pop_bit(pos->colorBB[!color], to);
+		PieceType pt = PositionGetPiece(pos, to);
+		pop_bit(pos->pieceBB[pt], to);
 	}
-	else {
-		// castling
-		if (special_type == CASTLING) {
-			pop_bit(pos->blackKing, from);
-			if (to == g8) {
-				set_bit(pos->blackKing, g8);
-
-				pop_bit(pos->blackRooks, h8);
-				set_bit(pos->blackRooks, f8);
-			}
-			else {
-				set_bit(pos->blackKing, c8);
-				
-				pop_bit(pos->blackRooks, a8);
-				set_bit(pos->blackRooks, d8);
-			}
-			pos->king_squares[BLACK] = to;
-			pos->castling_rights &= ~(BLACK_CASTLE_KINGSIDE | BLACK_CASTLE_QUEENSIDE);
-			pos->castled |= BLACK_CASTLED;
-		} else if (special_type == PROMOTION) {
-			U16 promotion_type = get_promotion_type(move);
-			pop_bit(pos->blackPawns, from);
-			if (promotion_type == PROMOTE_QUEEN) {
-				set_bit(pos->blackQueens, to);
-			} else if (promotion_type == PROMOTE_KNIGHT) {
-				set_bit(pos->blackKnights, to);
-			} else if (promotion_type == PROMOTE_BISHOP) {
-				set_bit(pos->blackBishops, to);
-			} else if (promotion_type == PROMOTE_ROOK) {
-				set_bit(pos->blackRooks, to);
-			}
+	PieceType pt = PositionGetPiece(pos, from);
+	MovePiece(pos, from, to, pt, color);
+	// special types first
+	if (special_type == CASTLING) {
+		if (to % 8 == 6) {
+			MovePiece(pos, to+1, to-1, ROOK, color);
 		} else {
-			if (get_bit(pos->blackPawns, from)) {
-				pop_bit(pos->blackPawns, from);
-				set_bit(pos->blackPawns, to);
-				// en passant square
-				if (special_type == EN_PASSANT) {
-					int capture_square = to - 8;
-					pop_bit(pos->whitePawns, capture_square);
-				} else if ((to - from) == 16) {
-					pos->en_passant_square = from + 8;
-				}
-			} else if (get_bit(pos->blackKnights, from)) {
-				pop_bit(pos->blackKnights, from);
-				set_bit(pos->blackKnights, to);
-			}
-			else if (get_bit(pos->blackQueens, from)) {
-				pop_bit(pos->blackQueens, from);
-				set_bit(pos->blackQueens, to);
-			}
-			else if (get_bit(pos->blackBishops, from)) {
-				pop_bit(pos->blackBishops, from);
-				set_bit(pos->blackBishops, to);
-			}
-			else if (get_bit(pos->blackRooks, from)) {
-				pop_bit(pos->blackRooks, from);
-				set_bit(pos->blackRooks, to);
-			}
-			else if (from == pos->king_squares[BLACK]) {
-				pop_bit(pos->blackKing, from);
-				set_bit(pos->blackKing, to);
-				pos->castling_rights &= ~(BLACK_CASTLE_KINGSIDE | BLACK_CASTLE_QUEENSIDE);
-				pos->king_squares[BLACK] = to;
-			}
+			MovePiece(pos, to - 2, to + 1, ROOK, color);
 		}
-		// capture white piece
-		if (get_bit(pos->colorBB[WHITE], to)) {
-			if (get_bit(pos->whitePawns, to)) {
-				pop_bit(pos->whitePawns, to);
-			}
-			else if (get_bit(pos->whiteKnights, to)) {
-				pop_bit(pos->whiteKnights, to);
-			}
-			else if (get_bit(pos->whiteQueens, to)) {
-				pop_bit(pos->whiteQueens, to);
-			}
-			else if (get_bit(pos->whiteBishops, to)) {
-				pop_bit(pos->whiteBishops, to);
-			}
-			else if (get_bit(pos->whiteRooks, to)) {
-				pop_bit(pos->whiteRooks, to);
-			}
-			else if (get_bit(pos->whiteKing, to)) {
-				pop_bit(pos->whiteKing, to);
-			}
-		}
+
+		NegateCastling(pos, color);
+		pos->castled |= color == WHITE ? WHITE_CASTLED : BLACK_CASTLED;
+		pos->king_squares[color] = to;
 	}
 	
+	if (special_type == PROMOTION) {
+		U16 promotion_type = get_promotion_type(move);
+		pop_bit(pos->pieceBB[PAWN], from);
+		pop_bit(pos->colorBB[color], from);
+		// change these to put piece
+		if (promotion_type == PROMOTE_QUEEN) {
+			set_bit(pos->pieceBB[QUEEN], to);
+		}
+		else if (promotion_type == PROMOTE_KNIGHT) {
+			set_bit(pos->pieceBB[KNIGHT], to);
+		}
+		else if (promotion_type == PROMOTE_BISHOP) {
+			set_bit(pos->pieceBB[BISHOP], to);
+		}
+		else if (promotion_type == PROMOTE_ROOK) {
+			set_bit(pos->pieceBB[ROOK], to);
+		}
+	}
+	if (special_type == SPECIAL_TYPE_NONE) {
+		// en passant square
+		if (pt == PAWN) {
+			if (special_type == EN_PASSANT) {
+				int capture_square;
+				if (color == WHITE) {
+					capture_square = to + 8;
+				}
+				else {
+					capture_square = to - 8;
+				}
+				pop_bit(pos->pieceBB[PAWN], capture_square);
+				pop_bit(pos->colorBB[!color], capture_square);
+			} else if (abs(from - to) == 16) {
+				int sqr = to + (color == WHITE ? 8 : -8);
+				pos->en_passant_square = sqr;
+			}
+		} else if (pt == KING) {
+			pos->king_squares[color] = to;
+			NegateCastling(pos, color);
+		}
+	}
+
 	if (pos->turn == WHITE) {
 		pos->turn = BLACK;
 	}
@@ -641,50 +533,8 @@ U64 attacks_bb(PieceType pt, int square, U64 occupied) {
 
 void PositionInitStartPos(Position*pos) {
 
-	set_bit(pos->whiteRooks, a1);
-	set_bit(pos->whiteKnights, b1);
-	set_bit(pos->whiteBishops, c1);
-	set_bit(pos->whiteQueens, d1);
-	set_bit(pos->whiteKing, e1);
-	set_bit(pos->whiteBishops, f1);
-	set_bit(pos->whiteKnights, g1);
-	set_bit(pos->whiteRooks, h1);
-
-	
-	set_bit(pos->whitePawns, a2);
-	set_bit(pos->whitePawns, b2);
-	set_bit(pos->whitePawns, c2);
-	set_bit(pos->whitePawns, d2);
-	set_bit(pos->whitePawns, e2);
-	set_bit(pos->whitePawns, f2);
-	set_bit(pos->whitePawns, g2);
-	set_bit(pos->whitePawns, h2);
-
-	
-	set_bit(pos->blackPawns, a7);
-	set_bit(pos->blackPawns, b7);
-	set_bit(pos->blackPawns, c7);
-	set_bit(pos->blackPawns, d7);
-	set_bit(pos->blackPawns, e7);
-	set_bit(pos->blackPawns, f7);
-	set_bit(pos->blackPawns, g7);
-	set_bit(pos->blackPawns, h7);
-	
-	set_bit(pos->blackRooks, a8);
-	set_bit(pos->blackKnights, b8);
-	set_bit(pos->blackBishops, c8);
-	set_bit(pos->blackQueens, d8);
-	set_bit(pos->blackKing, e8);
-	set_bit(pos->blackBishops, f8);
-	set_bit(pos->blackKnights, g8);
-	set_bit(pos->blackRooks, h8);
-
-	/*
-	set_bit(pos->blackKing, a8);
-	set_bit(pos->whiteKing, a6);
-	set_bit(pos->whiteQueens, b6);
-	set_bit(pos->blackPawns, h2);
-	*/	
+	PositionLoadFen(pos, startpos_fen, strlen(startpos_fen));
+	return;
 
 	pos->turn = WHITE;
 	pos->castling_rights = WHITE_CASTLE_KINGSIDE | WHITE_CASTLE_QUEENSIDE | BLACK_CASTLE_KINGSIDE | BLACK_CASTLE_QUEENSIDE;
@@ -723,23 +573,6 @@ static void PositionPutPiece(Position* pos, PieceType pt, Color color, U16 sqr) 
 	set_bit(pos->pieceBB[pt], sqr);
 	set_bit(pos->colorBB[color], sqr);
 	set_bit(pos->pieceBB[ANY], sqr);
-	U64* bb = NULL;
-	if (pt == PAWN) {
-		bb = color == WHITE ? &pos->whitePawns : &pos->blackPawns;
-	} else if (pt == ROOK) {
-		bb = color == WHITE ? &pos->whiteRooks : &pos->blackRooks;
-	} else if (pt == BISHOP) {
-		bb = color == WHITE ? &pos->whiteBishops : &pos->blackBishops;
-	} else if (pt == QUEEN) {
-		bb = color == WHITE ? &pos->whiteQueens : &pos->blackQueens;
-	} else if (pt == KING) {
-		bb = color == WHITE ? &pos->whiteKing : &pos->blackKing;
-	} else if (pt == KNIGHT) {
-		bb = color == WHITE ? &pos->whiteKnights : &pos->blackKnights;
-	} else {
-		bb = pos->colorBB[color];
-	}
-	set_bit(*bb, sqr);
 }
 
 void PositionLoadFen(Position *pos, char* fen, int len) {
@@ -1211,8 +1044,7 @@ static int Legal(Position* position, U16 move) {
 	}
 	// En passant is legal if king is not attacked after move is made (rare case so this is ok)
 	if (get_special_type(move) == EN_PASSANT) {
-		Position cp;
-		memcpy(&cp, position, sizeof(Position));
+		Position cp = *position;
 		PositionMakeMove(&cp, move);
 		int is_check = PositionIsCheck(&cp, position->turn);
 		if (is_check) {

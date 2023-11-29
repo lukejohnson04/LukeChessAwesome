@@ -163,7 +163,6 @@ void ReadMoves(char* data) {
 		}
 		it += 5;
 	}
-
 	//DebugOutputBB(position.blockers_for_king[WHITE]);
 	//DebugOutputBB(position.blockers_for_king[BLACK]);
 	int maximizing = position.turn == WHITE ? 1 : 0;
@@ -174,13 +173,7 @@ void ReadMoves(char* data) {
 
 
 void debug() {
-	Position pos;
-	char startpos_fen[] = "2k5/3b4/4n3/2Q5/K5B1/8/8/8 b - - 0 1";
-	//PositionMakeMove(&pos, CreateMove(e2, e4));
-	PositionLoadFen(&pos, startpos_fen, strlen(startpos_fen));
-	Moves moves = PositionGenerateMoves(&pos, pos.turn);
-	PositionRemoveIllegalMoves(&pos, &moves);
-	DebugMoves(moves);
+	printf("%d\n", sizeof(Position));
 	//Perft(&pos, 1);
 	return;
 }

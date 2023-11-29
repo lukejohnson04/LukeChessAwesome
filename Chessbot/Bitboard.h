@@ -5,22 +5,22 @@
 #define U16 uint16_t
 
 #define FileABB (U64)0x0101010101010101ULL
-#define FileBBB FileABB << 1
-#define FileCBB FileABB << 2
-#define FileDBB FileABB << 3
-#define FileEBB FileABB << 4
-#define FileFBB FileABB << 5
-#define FileGBB FileABB << 6
-#define FileHBB FileABB << 7
+#define FileBBB (FileABB << 1)
+#define FileCBB (FileABB << 2)
+#define FileDBB (FileABB << 3)
+#define FileEBB (FileABB << 4)
+#define FileFBB (FileABB << 5)
+#define FileGBB (FileABB << 6)
+#define FileHBB (FileABB << 7)
 
 #define Rank8BB (U64)0xFF
-#define Rank7BB Rank8BB << 1
-#define Rank6BB Rank8BB << 2
-#define Rank5BB Rank8BB << 3
-#define Rank4BB Rank8BB << 4
-#define Rank3BB Rank8BB << 5
-#define Rank2BB Rank8BB << 6
-#define Rank1BB Rank8BB << 7
+#define Rank7BB (Rank8BB << (1*8))
+#define Rank6BB (Rank8BB << (2*8))
+#define Rank5BB (Rank8BB << (3*8))
+#define Rank4BB (Rank8BB << (4*8))
+#define Rank3BB (Rank8BB << (5*8))
+#define Rank2BB (Rank8BB << (6*8))
+#define Rank1BB (Rank8BB << (7*8))
 
 
 

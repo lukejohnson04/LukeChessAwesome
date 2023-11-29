@@ -76,6 +76,7 @@ void EvalSystemInit() {
 static int CountEval(Position* position, Color turn, int* major_count, int* minor_count, int* passed_bonus) {
 	int eval = 0;
 	U64 color_bb = position->colorBB[turn];
+	U64 enemy_bb = position->colorBB[!turn];
 	U64 pawns = position->pieceBB[PAWN] & color_bb;
 	while (pawns) {
 		int square = lsb(pawns);
@@ -110,7 +111,7 @@ static int CountEval(Position* position, Color turn, int* major_count, int* mino
 		*/
 
 		// passed pawns
-		U64 opposite_pawns = turn == WHITE ? position->blackPawns : position->whitePawns;
+		U64 opposite_pawns = position->pieceBB[PAWN] & position->colorBB[!turn];
 		if ((opposite_pawns & (FileABB << row)) == 0) {
 			(*passed_bonus) = 50;
 			int right_side_passed = 0;
@@ -150,7 +151,7 @@ static int CountEval(Position* position, Color turn, int* major_count, int* mino
 		// x ray king?
 		U64 rays = piece_attacks[ROOK][square];
 		U64 att = attacks_bb(ROOK, square, position->pieceBB[ANY]);
-		if (rays & (turn == WHITE ? position->blackKing : position->whiteKing)) {
+		if (rays & (position->pieceBB[KING] & enemy_bb)) {
 			int pop = pop_count(att);
 			if (pop == 0) {
 				eval += 375;
@@ -260,8 +261,8 @@ int FlatEvaluate(Position *pos) {
 	}
 
 	
-	char white_king = lsb(pos->whiteKing);
-	char black_king = lsb(pos->blackKing);
+	const char white_king = pos->king_squares[WHITE];
+	const char black_king = pos->king_squares[BLACK];
 
 	// Castling bonus for opening and middlegame
 	if (gamestate == OPENING || gamestate == MIDDLEGAME) {
@@ -314,7 +315,7 @@ int FlatEvaluate(Position *pos) {
 	
 
 	// Defenders and attackers near king
-	{
+	if (1 == 0) {
 		U64 white_king_bb = pos->pieceBB[KING] & pos->colorBB[WHITE];
 		U64 black_king_bb = pos->pieceBB[KING] & pos->colorBB[BLACK];
 		int white_king_sqr = lsb(white_king_bb);

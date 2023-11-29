@@ -26,9 +26,10 @@
 
 // final two bits
 // we don't really need the promotion bit but we might as well use it
-#define CASTLING		(1 << 14)
-#define PROMOTION		(2 << 14)
-#define EN_PASSANT		(3 << 14)
+#define CASTLING			(1 << 14)
+#define PROMOTION			(2 << 14)
+#define EN_PASSANT			(3 << 14)
+#define SPECIAL_TYPE_NONE	(0)
 
 
 #define WHITE_CASTLE_KINGSIDE 1
@@ -79,22 +80,6 @@ void DebugMoves(Moves moves);
 
 typedef struct {
 
-	U64 whitePawns;
-	U64 whiteRooks;
-	U64 whiteKnights;
-	U64 whiteBishops;
-	U64 whiteQueens;
-	U64 whiteKing;
-
-
-	U64 blackPawns;
-	U64 blackRooks;
-	U64 blackKnights;
-	U64 blackBishops;
-	U64 blackQueens;
-	U64 blackKing;
-
-
 	U64 pieceBB[7];
 	U64 colorBB[2];
 	
@@ -102,12 +87,12 @@ typedef struct {
 	int king_squares[2];
 
 	Color turn;
+	int is_check;
 	int castling_rights;
 	int en_passant_square;
-	int is_check;
 	int castled;
+
 	U16 last_move;
-	// scuffed way to check for repititions LMAO
 	U16 second_last_move;
 
 	U16 halfmove_clock;

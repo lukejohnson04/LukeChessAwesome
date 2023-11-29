@@ -11,16 +11,10 @@ SearchNode MiniMax(Position* position, int depth, int maximizing_player, int alp
 	SearchNode res = { 0,0 };
 	
 	Moves candidates = PositionGenerateMoves(position, maximizing_player ? WHITE : BLACK);
-	Position copy;
 	PositionRemoveIllegalMoves(position, &candidates);
 	
 	if (candidates.count == 0) {		
-		U16 king_sqr;
-		if (maximizing_player) {
-			king_sqr = lsb(position->whiteKing);
-		} else {
-			king_sqr = lsb(position->blackKing);
-		}
+		U16 king_sqr = position->king_squares[maximizing_player ? WHITE : BLACK];
 
 		if (PositionIsCheck(position, position->turn)) {
 			if (maximizing_player) {
@@ -71,7 +65,7 @@ SearchNode MiniMax(Position* position, int depth, int maximizing_player, int alp
 		for (int ind = 0; ind < candidates.count; ind++) {
 			U16 move = candidates.moves[ind];
 			U16 special = get_special_type(move);
-			memcpy(&copy, position, sizeof(Position));
+			Position copy = *position;
 			PositionMakeMove(&copy, move);
 			SearchNode node = MiniMax(&copy, depth - 1, 0, alpha, beta);
 			//printf("New best move: %d to %d\tEval: %d\n", from_sqr(move), to_sqr(move), res.eval);
@@ -91,7 +85,7 @@ SearchNode MiniMax(Position* position, int depth, int maximizing_player, int alp
 		for (int ind = 0; ind < candidates.count; ind++) {
 			U16 move = candidates.moves[ind];
 			U16 special = get_special_type(move);
-			memcpy(&copy, position, sizeof(Position));
+			Position copy = *position;
 			PositionMakeMove(&copy, move);
 			SearchNode node = MiniMax(&copy, depth - 1, 1, alpha, beta);
 			if (node.eval < min_eval) {
