@@ -127,6 +127,13 @@ void DebugMoves(Moves moves) {
 	printf("Legal moves: %d\n", moves.count);
 }
 
+static inline void PositionPutPiece(Position* pos, PieceType pt, Color color, U16 sqr) {
+	set_bit(pos->pieceBB[pt], sqr);
+	set_bit(pos->colorBB[color], sqr);
+	set_bit(pos->pieceBB[ANY], sqr);
+	pos->board[sqr] = pt | (color << 4);
+}
+
 
 void PositionSystemInit() {
 	for (int rank = 0; rank < 8; rank++) {
@@ -425,18 +432,19 @@ void PositionMakeMove(Position* pos, U16 move) {
 		pop_bit(pos->colorBB[color], from);
 		pos->board[from] = ANY;
 		// change these to put piece
+		PieceType new_pt = ANY;
 		if (promotion_type == PROMOTE_QUEEN) {
-			set_bit(pos->pieceBB[QUEEN], to);
+			new_pt = QUEEN;
+		} else if (promotion_type == PROMOTE_KNIGHT) {
+			new_pt = KNIGHT;
+		} else if (promotion_type == PROMOTE_BISHOP) {
+			new_pt = BISHOP;
+		} else if (promotion_type == PROMOTE_ROOK) {
+			new_pt = ROOK;
+		} else {
+			printf("Massive error!\n");
 		}
-		else if (promotion_type == PROMOTE_KNIGHT) {
-			set_bit(pos->pieceBB[KNIGHT], to);
-		}
-		else if (promotion_type == PROMOTE_BISHOP) {
-			set_bit(pos->pieceBB[BISHOP], to);
-		}
-		else if (promotion_type == PROMOTE_ROOK) {
-			set_bit(pos->pieceBB[ROOK], to);
-		}
+		PositionPutPiece(pos, new_pt, color, to);
 	}
 	if (special_type == SPECIAL_TYPE_NONE) {
 		// en passant square
@@ -568,13 +576,6 @@ static PieceType ascii_to_piece(char c) {
 	}
 }
 
-
-static inline void PositionPutPiece(Position* pos, PieceType pt, Color color, U16 sqr) {
-	set_bit(pos->pieceBB[pt], sqr);
-	set_bit(pos->colorBB[color], sqr);
-	set_bit(pos->pieceBB[ANY], sqr);
-	pos->board[sqr] = pt | (color << 4);
-}
 
 void PositionLoadFen(Position *pos, const char* fen) {
 	PositionInit(pos);
@@ -989,7 +990,7 @@ U16 from_sqr(U16 move) {
 
 
 U16 get_promotion_type(U16 move) {
-	return move & 3000;
+	return move & 0x3000;
 }
 
 U16 get_special_type(U16 move) {

@@ -164,7 +164,9 @@ void ReadMoves(char* data) {
 	}
 	//DebugOutputBB(position.blockers_for_king[WHITE]);
 	//DebugOutputBB(position.blockers_for_king[BLACK]);
-	SearchNode head = NegaMax(&position, 4, position.turn == WHITE ? 1 : 0, -INF, INF);
+	
+	SearchNode head = NegaMax(&position, 5, position.turn == WHITE ? 1 : 0, -INF, INF);
+
 	printf("Best move has eval: %d\n", head.eval);
 	BestMoveOutput(head.move);
 }

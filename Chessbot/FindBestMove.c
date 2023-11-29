@@ -20,11 +20,11 @@ SearchNode NegaMax(Position* position, int depth, int maximizing_player, int alp
 
 		for (int i = 0; i < candidates.count; i++) {
 			U16 move = candidates.moves[i];
-			//if (!IsMoveLegal(position, move)) {
-			//	RemoveMove(&candidates, i);
-			//	i--;
-			//	continue;
-			//}
+			if (!IsMoveLegal(position, move)) {
+				RemoveMove(&candidates, i);
+				i--;
+				continue;
+			}
 
 			if (position->last_move != 0 && to_sqr(move) == to_sqr(position->last_move)) {
 				if (i != 0) {
@@ -53,12 +53,7 @@ SearchNode NegaMax(Position* position, int depth, int maximizing_player, int alp
 
 	if (candidates.count==0) {
 		if (position->is_check) {
-			if (maximizing_player) {
-				res.eval = -INF + 100 - depth;
-			}
-			else {
-				res.eval = INF - 100 + depth;
-			}
+			res.eval = -INF + 100 - depth;
 		}
 		else {
 			res.eval = 0;
@@ -76,7 +71,7 @@ SearchNode NegaMax(Position* position, int depth, int maximizing_player, int alp
 		U16 move = candidates.moves[ind];
 		Position copy = *position;
 		PositionMakeMove(&copy, move);
-		SearchNode node = NegaMax(&copy, depth - 1, !maximizing_player, alpha, beta);
+		SearchNode node = NegaMax(&copy, depth - 1, !maximizing_player, -beta, -alpha);
 		node.eval *= -1;
 		//printf("New best move: %d to %d\tEval: %d\n", from_sqr(move), to_sqr(move), res.eval);
 		if (node.eval > max_eval) {
@@ -84,10 +79,10 @@ SearchNode NegaMax(Position* position, int depth, int maximizing_player, int alp
 			res.eval = max_eval;
 			res.move = move;
 		}
-		//alpha = MAX(alpha, node.eval);
-		//if (beta <= alpha) {
-		//	break;
-		//}
+		alpha = MAX(alpha, node.eval);
+		if (alpha >= beta) {
+			break;
+		}
 	}
 	return res;
 }
