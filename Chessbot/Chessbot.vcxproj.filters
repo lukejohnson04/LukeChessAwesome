@@ -33,6 +33,9 @@
     <ClCompile Include="Perft.c">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="Bitboard.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Evaluate.h">

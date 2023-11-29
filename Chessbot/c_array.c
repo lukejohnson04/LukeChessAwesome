@@ -29,7 +29,7 @@ void CArray_terminate(CArray* arr) {
 }
 
 
-static void CArray_reserve(CArray* arr, size_t n_capacity) {
+void CArray_reserve(CArray* arr, size_t n_capacity) {
 	if (arr->capacity >= n_capacity) {
 		return;
 	}

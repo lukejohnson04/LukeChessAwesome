@@ -59,13 +59,14 @@ U64 Perft(Position *pos, int depth) {
 	U64 stalemates = 0ULL;
 	U64 total = helper(pos, depth, &captures, &en_passant, &castles, &promotions, &checks, &double_checks, &checkmates, &stalemates);
 
-	printf("Captures:		%d\n", captures);
-	printf("Castles:		%d\n", castles);
-	printf("Promotions:		%d\n", promotions);
-	printf("En passant:		%d\n", en_passant);
-	printf("Checks:			%d\n", checks);
-	printf("Double checks:		%d\n", double_checks);
-	printf("Checkmates:		%d\n", checkmates);
-	printf("Stalemates:		%d\n", stalemates);
-	printf("Total:			%d\n\n", total);
+	printf("Captures:		%jd\n", captures);
+	printf("Castles:		%jd\n", castles);
+	printf("Promotions:		%jd\n", promotions);
+	printf("En passant:		%jd\n", en_passant);
+	printf("Checks:			%jd\n", checks);
+	printf("Double checks:		%jd\n", double_checks);
+	printf("Checkmates:		%jd\n", checkmates);
+	printf("Stalemates:		%jd\n", stalemates);
+	printf("Total:			%jd\n\n", total);
+	return total;
 }

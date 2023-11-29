@@ -139,7 +139,7 @@ static int CountEval(Position* position, Color turn, int* major_count, int* mino
 		blocking_pieces &= turn == WHITE ? ~(Rank1BB) : ~(Rank7BB);
 		int cnt = 0;
 		while (blocking_pieces) {
-			pop_lsb(&blocking_pieces);
+			pop_lsb_discard(&blocking_pieces);
 			cnt++;
 		}
 		if (cnt == 1) {
@@ -167,7 +167,8 @@ static int CountEval(Position* position, Color turn, int* major_count, int* mino
 	U64 knights = position->pieceBB[KNIGHT] & color_bb;
 	while (knights) {
 		(*minor_count)++;
-		int square = pop_lsb(&knights);
+		int square = lsb(knights);
+		pop_lsb_discard(&knights);
 		int kn_eval = 3000 + ((knight_control_map[square] - 5) * 120);
 
 		U64 att = precomputed_knight_moves[square] & position->colorBB[!turn];
@@ -177,7 +178,8 @@ static int CountEval(Position* position, Color turn, int* major_count, int* mino
 	U64 bishops = position->pieceBB[BISHOP] & color_bb;
 	while (bishops) {
 		(*minor_count)++;
-		int square = pop_lsb(&bishops);
+		int square = lsb(bishops);
+		pop_lsb_discard(&bishops);
 		// squares it controls
 		U64 att = attacks_bb(BISHOP, square, position->pieceBB[ANY]^square_bb(square));
 		eval += (pop_count(att) - 4) * 100;
@@ -187,7 +189,7 @@ static int CountEval(Position* position, Color turn, int* major_count, int* mino
 	U64 queens = position->pieceBB[QUEEN] & color_bb;
 	while (queens) {
 		(*major_count)++;
-		int square = pop_lsb(&queens);
+		pop_lsb_discard(&queens);
 		eval += 9000;
 	}
 
@@ -261,8 +263,8 @@ int FlatEvaluate(Position *pos) {
 	}
 
 	
-	const char white_king = pos->king_squares[WHITE];
-	const char black_king = pos->king_squares[BLACK];
+	const int white_king = pos->king_squares[WHITE];
+	const int black_king = pos->king_squares[BLACK];
 
 	// Castling bonus for opening and middlegame
 	if (gamestate == OPENING || gamestate == MIDDLEGAME) {
@@ -331,7 +333,7 @@ int FlatEvaluate(Position *pos) {
 		int black_defenders = 0;
 		
 		while (white_pieces) {
-			int sqr = pop_lsb(&white_pieces);
+			U16 sqr = pop_lsb(&white_pieces);
 			int attack_dist = MAX(abs((sqr % 8) - (black_king_sqr % 8)), abs((sqr / 8) - (black_king_sqr / 8)));
 			int defend_dist = MAX(abs((sqr % 8) - (white_king_sqr % 8)), abs((sqr / 8) - (white_king_sqr / 8)));
 
@@ -358,7 +360,7 @@ int FlatEvaluate(Position *pos) {
 			}
 		}
 		while (black_pieces) {
-			int sqr = pop_lsb(&black_pieces);
+			U16 sqr = pop_lsb(&black_pieces);
 			int attack_dist = MAX(abs((sqr % 8) - (white_king_sqr % 8)), abs((sqr / 8) - (white_king_sqr / 8)));
 			int defend_dist = MAX(abs((sqr % 8) - (black_king_sqr % 8)), abs((sqr / 8) - (black_king_sqr / 8)));
 

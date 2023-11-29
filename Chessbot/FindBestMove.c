@@ -11,21 +11,49 @@ SearchNode MiniMax(Position* position, int depth, int maximizing_player, int alp
 	SearchNode res = { 0,0 };
 	
 	Moves candidates = PositionGenerateMoves(position, maximizing_player ? WHITE : BLACK);
-	PositionRemoveIllegalMoves(position, &candidates);
 	
-	if (candidates.count == 0) {		
-		U16 king_sqr = position->king_squares[maximizing_player ? WHITE : BLACK];
+	// sort moves based on how likely they are to be best
+	int recaptures = 0;
+	int normal_captures = 0;
+	int checks = 0;
 
-		if (PositionIsCheck(position, position->turn)) {
+	for (int i = 0; i < candidates.count; i++) {
+		U16 move = candidates.moves[i];
+		//if (!IsMoveLegal(position, move)) {
+		//	RemoveMove(&candidates, i);
+		//	i--;
+		//	continue;
+		//}
+
+		if (position->last_move != 0 && to_sqr(move) == to_sqr(position->last_move)) {
+			if (i != 0) {
+				SwapMove(&candidates, recaptures, i);
+			}
+			recaptures++;
+		} else if (position->colorBB[!position->turn] & square_bb(to_sqr(move))) {
+			SwapMove(&candidates, recaptures + normal_captures, i);
+			normal_captures++;
+		} else {
+			int gives_check = does_piece_attack_bb(position, PositionGetPiece(position, from_sqr(move)), to_sqr(move), position->pieceBB[KING] & position->colorBB[!position->turn]);
+			if (gives_check) {
+				SwapMove(&candidates, recaptures + normal_captures+checks, i);
+				checks++;
+			}
+		}
+	}
+
+	if (candidates.count==0) {
+		if (position->is_check) {
 			if (maximizing_player) {
 				res.eval = -INF + 100 - depth;
-			} else {
+			}
+			else {
 				res.eval = INF - 100 + depth;
 			}
-		} else {
+		}
+		else {
 			res.eval = 0;
 		}
-		res.move = CreateMove(h1, h1);
 		return res;
 	} if (depth == 0) {
 		res.eval = FlatEvaluate(position);
@@ -33,38 +61,11 @@ SearchNode MiniMax(Position* position, int depth, int maximizing_player, int alp
 	}
 	res.move = candidates.moves[0];
 
-	// sort moves based on how likely they are to be best
-	if (position->last_move !=0) {
-		int recaptures = 0;
-		int normal_captures = 0;
-		int checks = 0;
-		for (int i = 0; i < candidates.count; i++) {
-			U16 move = candidates.moves[i];
-
-			if (to_sqr(move) == to_sqr(position->last_move)) {
-				if (i != 0) {
-					SwapMove(&candidates, recaptures, i);
-				}
-				recaptures++;
-			} else if (position->colorBB[!position->turn] & square_bb(to_sqr(move))) {
-				SwapMove(&candidates, recaptures + normal_captures, i);
-				normal_captures++;
-			} else {
-				int gives_check = does_piece_attack_bb(position, PositionGetPiece(position, from_sqr(move)), to_sqr(move), position->pieceBB[KING] & position->colorBB[!position->turn]);
-				if (gives_check) {
-					SwapMove(&candidates, recaptures + normal_captures+checks, i);
-					checks++;
-				}
-			}
-		}
-	}
-
 
 	if (maximizing_player) {
 		int max_eval = -INF;
 		for (int ind = 0; ind < candidates.count; ind++) {
 			U16 move = candidates.moves[ind];
-			U16 special = get_special_type(move);
 			Position copy = *position;
 			PositionMakeMove(&copy, move);
 			SearchNode node = MiniMax(&copy, depth - 1, 0, alpha, beta);
@@ -84,7 +85,6 @@ SearchNode MiniMax(Position* position, int depth, int maximizing_player, int alp
 		int min_eval = INF;
 		for (int ind = 0; ind < candidates.count; ind++) {
 			U16 move = candidates.moves[ind];
-			U16 special = get_special_type(move);
 			Position copy = *position;
 			PositionMakeMove(&copy, move);
 			SearchNode node = MiniMax(&copy, depth - 1, 1, alpha, beta);

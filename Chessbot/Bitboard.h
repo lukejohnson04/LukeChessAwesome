@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#include <stdio.h>
 
 #define U64 unsigned long long
 #define U16 uint16_t
@@ -45,36 +46,42 @@ enum {
 #define more_than_one(bb) (bb & (bb - 1))
 
 
-
 inline char lsb(U64 bb) {
-	unsigned long idx=0;
+	char idx = 0;
 	_BitScanForward64(&idx, bb);
-	return (char)idx;
+	return idx;
 }
 
 
-inline char pop_lsb(U64 *bb) {
+inline char pop_lsb(U64* bb) {
 	char a = lsb(*bb);
-	*bb &= (*bb - 1);
+	*bb &= ((*bb) - 1);
 	return a;
+}
+
+inline void pop_lsb_discard(U64* bb) {
+	*bb &= ((*bb) - 1);
 }
 
 inline U16 pop_count(U64 bb) {
 	U16 ans = 0;
 	while (bb) {
-		pop_bit(bb, lsb(bb));
 		ans++;
+		bb &= bb - 1;
 	}
 	return ans;
 }
+
+
 
 inline void DebugOutputBB(U64 bb) {
 	printf("\n");
 	for (int i = 0; i < 8; i++) {
 		for (int n = 0; n < 8; n++) {
-			printf("%d", 1 & (bb >> (i * 8 + n)));
+			printf("%jd", 1 & (bb >> (i * 8 + n)));
 		}
 		printf("\n");
 	}
 	printf("\n");
 }
+

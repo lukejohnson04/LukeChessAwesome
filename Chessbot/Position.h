@@ -72,9 +72,20 @@ typedef struct {
 } Moves;
 
 
-void AddMove(Moves* moves, U16 move);
-void RemoveMove(Moves* moves, int index);
-void SwapMove(Moves* moves, int index1, int index2);
+inline void AddMove(Moves* moves, U16 move) {
+	moves->moves[moves->count++] = move;
+}
+
+inline void RemoveMove(Moves* moves, int index) {
+	moves->moves[index] = moves->moves[--moves->count];
+}
+
+inline void SwapMove(Moves* moves, int index1, int index2) {
+	U16 temp = moves->moves[index1];
+	moves->moves[index1] = moves->moves[index2];
+	moves->moves[index2] = temp;
+}
+
 void DebugMoves(Moves moves);
 
 
@@ -113,10 +124,10 @@ int does_piece_attack_bb(Position* position, PieceType pt, int piece_pos, U64 ta
 void PositionSystemInit();
 void PositionInit(Position* pos);
 void PositionInitStartPos(Position* pos);
-void PositionLoadFen(Position* pos, char* fen, int len);
+void PositionLoadFen(Position* pos, const char* fen);
 
 
-void GenerateSlidingMoves(Position* position, int piece_pos, Color turn, Moves* moves, char gen_straight_moves, char gen_diag_moves);
+void GenerateSlidingMoves(Position* position, int piece_pos, Color turn, Moves* moves, const char gen_straight_moves, const char gen_diag_moves);
 void GenerateKnightMoves(Position* position, int piece_pos, Color turn, Moves* moves);
 void GeneratePawnMoves(Position* position, int piece_pos, Color turn, Moves* moves);
 void GenerateKingMoves(Position* position, Color turn, Moves* moves);
@@ -128,6 +139,8 @@ void PositionMakeMove(Position* pos, U16 move);
 
 
 void DebugOutputPosition(Position *pos);
+
+int IsMoveLegal(Position* position, U16 move);
 
 
 inline PieceType PositionGetPiece(Position* position, U16 square) {

@@ -2,11 +2,14 @@
 #include <stdbool.h>
 #include <string.h>
 #include <stdint.h>
+#include <stdlib.h>
+#include <time.h>
 
 #include "Evaluate.h"
 #include "c_array.h"
 #include "Position.h"
 #include "FindBestMove.h"
+#include "Perft.h"
 
 #define BYTE_TO_BINARY_PATTERN "%c%c%c%c%c%c%c%c"
 #define BYTE_TO_BINARY(byte)  \
@@ -106,23 +109,19 @@ void BestMoveOutput(U16 best_move) {
 void ReadMoves(char* data) {
 
 	char* it = data;
-	int from;
-	int to;
-
-	int move_count = 0;
 
 	Position position;
 	char fen[] = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-	PositionLoadFen(&position, fen, strlen(fen));
+	PositionLoadFen(&position, fen);
 
 
 	while (*it != '0' && *it != '\0') {
 		int from_col = it[0] - 'a';
 		int from_row = -(it[1] - '8');
-		from = from_row * 8 + from_col;
+		U16 from = from_row * 8 + from_col;
 		int to_col = it[2] - 'a';
 		int to_row = -(it[3] - '8');
-		to = to_row * 8 + to_col;
+		U16 to = to_row * 8 + to_col;
 
 		//printf("%d %d to %d %d", from_col, from_row, to_col, to_row);
 		//moves[move_count++] = move;
@@ -171,9 +170,22 @@ void ReadMoves(char* data) {
 	BestMoveOutput(head.move);
 }
 
+inline char debug_lsb(U64 bb) {
+	char pos = 0;
+	while (!(bb & 1)) {
+		pos++;
+		bb >>= 1;
+	}
+	return pos;
+}
 
 void debug() {
-	printf("%d\n", sizeof(Position));
+	U64 lv = 0ULL;
+	set_bit(lv, 25);
+	set_bit(lv, 32);
+	//set_bit(lv, 9);
+	set_bit(lv, 13);
+	printf("%d\n", debug_lsb(lv));
 	//Perft(&pos, 1);
 	return;
 }
@@ -247,7 +259,7 @@ int main() {
 			char debug_fen[] = "rnq2k1r/pp2bppp/2p5/8/P1B5/8/1PP1NnPP/RNBQK2R b KQ - 0 9";
 			char en_passant_forced_fen[] = "8/8/7p/5K1k/6Pp/7P/8/8 b - g3 0 1";
 			
-			PositionLoadFen(&pos, startpos_fen, strlen(startpos_fen));
+			PositionLoadFen(&pos, startpos_fen);
 			//PositionMakeMove(&pos, CreateMove(d7, c8) | PROMOTION | PROMOTE_QUEEN);
 			
 			Perft(&pos, depth);
