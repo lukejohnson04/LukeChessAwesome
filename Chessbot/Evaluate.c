@@ -211,36 +211,40 @@ int FlatEvaluate(Position *pos) {
 	int blackMaterial = 0;
 	int whiteMaterial = 0;
 
-	/*
-	pure materialistic evaluation
 	
-	int material[2] = {0};
-	for (int color = 0; color < 2; color++) {
-		U64 pieces = pos->colorBB[color];
-		while (pieces) {
-			int sqr = pop_lsb(&pieces);
-			PieceType pt = PositionGetPiece(pos, sqr);
-			switch (pt) {
-			case PAWN:
-				material[color] += 1000;
-				break;
-			case KNIGHT:
-				material[color] += 3000;
-				break;
-			case QUEEN:
-				material[color] += 9250;
-				break;
-			case ROOK:
-				material[color] += 5000;
-				break;
-			case BISHOP:
-				material[color] += 3000;
-				break;
-			}
-		}
-	}
-	return material[0] - material[1];
-	*/
+	//pure materialistic evaluation
+	
+	//int material[2] = {0};
+	//for (int color = 0; color < 2; color++) {
+	//	U64 pieces = pos->colorBB[color];
+	//	while (pieces) {
+	//		int sqr = pop_lsb(&pieces);
+	//		PieceType pt = PositionGetPiece(pos, sqr);
+	//		switch (pt) {
+	//		case PAWN:
+	//			material[color] += 1000;
+	//			break;
+	//		case KNIGHT:
+	//			material[color] += 3000;
+	//			break;
+	//		case QUEEN:
+	//			material[color] += 9250;
+	//			break;
+	//		case ROOK:
+	//			material[color] += 5000;
+	//			break;
+	//		case BISHOP:
+	//			material[color] += 3000;
+	//			break;
+	//		}
+	//	}
+	//}
+	//if (pos->turn == WHITE) {
+	//	return material[0] - material[1];
+	//} else {
+	//	return material[1] - material[0];
+	//}
+	
 	
 	int white_majors = 0;
 	int white_minors = 0;
@@ -454,9 +458,10 @@ int FlatEvaluate(Position *pos) {
 	*/
 	if (pos->turn == WHITE) {
 		whiteMaterial += 250;
+		return whiteMaterial - blackMaterial;
 	}
 	else {
 		blackMaterial += 250;
+		return blackMaterial - whiteMaterial;
 	}
-	return whiteMaterial - blackMaterial;
 }

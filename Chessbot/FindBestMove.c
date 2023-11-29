@@ -7,7 +7,7 @@
 
 
 
-SearchNode MiniMax(Position* position, int depth, int maximizing_player, int alpha, int beta) {
+SearchNode NegaMax(Position* position, int depth, int maximizing_player, int alpha, int beta) {
 	SearchNode res = { 0,0 };
 	
 	Moves candidates = PositionGenerateMoves(position, maximizing_player ? WHITE : BLACK);
@@ -71,44 +71,23 @@ SearchNode MiniMax(Position* position, int depth, int maximizing_player, int alp
 	res.move = candidates.moves[0];
 
 
-	if (maximizing_player) {
-		int max_eval = -INF;
-		for (int ind = 0; ind < candidates.count; ind++) {
-			U16 move = candidates.moves[ind];
-			Position copy = *position;
-			PositionMakeMove(&copy, move);
-			SearchNode node = MiniMax(&copy, depth - 1, 0, alpha, beta);
-			//printf("New best move: %d to %d\tEval: %d\n", from_sqr(move), to_sqr(move), res.eval);
-			if (node.eval > max_eval) {
-				max_eval = node.eval;
-				res.eval = max_eval;
-				res.move = move;
-			}
-			alpha = MAX(alpha, node.eval);
-			if (beta <= alpha) {
-				break;
-			}
+	int max_eval = -INF;
+	for (int ind = 0; ind < candidates.count; ind++) {
+		U16 move = candidates.moves[ind];
+		Position copy = *position;
+		PositionMakeMove(&copy, move);
+		SearchNode node = NegaMax(&copy, depth - 1, !maximizing_player, alpha, beta);
+		node.eval *= -1;
+		//printf("New best move: %d to %d\tEval: %d\n", from_sqr(move), to_sqr(move), res.eval);
+		if (node.eval > max_eval) {
+			max_eval = node.eval;
+			res.eval = max_eval;
+			res.move = move;
 		}
-		return res;
-	} else {
-		int min_eval = INF;
-		for (int ind = 0; ind < candidates.count; ind++) {
-			U16 move = candidates.moves[ind];
-			Position copy = *position;
-			PositionMakeMove(&copy, move);
-			SearchNode node = MiniMax(&copy, depth - 1, 1, alpha, beta);
-			if (node.eval < min_eval) {
-				min_eval = node.eval;
-				res.eval = min_eval;
-				res.move = move;
-			}
-			if (node.eval < beta) {
-				beta = node.eval;
-			}
-			if (beta <= alpha) {
-				break;
-			}
-		}
-		return res;
+		//alpha = MAX(alpha, node.eval);
+		//if (beta <= alpha) {
+		//	break;
+		//}
 	}
+	return res;
 }
