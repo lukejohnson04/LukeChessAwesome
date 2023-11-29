@@ -133,6 +133,7 @@
     <ClCompile Include="Evaluate.c" />
     <ClCompile Include="FindBestMove.c" />
     <ClCompile Include="Main.c" />
+    <ClCompile Include="Perft.c" />
     <ClCompile Include="Position.c" />
   </ItemGroup>
   <ItemGroup>
@@ -140,6 +141,7 @@
     <ClInclude Include="c_array.h" />
     <ClInclude Include="Evaluate.h" />
     <ClInclude Include="FindBestMove.h" />
+    <ClInclude Include="Perft.h" />
     <ClInclude Include="Position.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

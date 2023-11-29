@@ -73,12 +73,14 @@ void EvalSystemInit() {
 }
 
 
-static int CountEval(Position* position, U64* head, Color turn, int* major_count, int *minor_count, int *passed_bonus) {
+static int CountEval(Position* position, Color turn, int* major_count, int* minor_count, int* passed_bonus) {
 	int eval = 0;
-	U64 pawns = *(head + 1);
+	U64 color_bb = position->colorBB[turn];
+	U64 pawns = position->pieceBB[PAWN] & color_bb;
 	while (pawns) {
 		int square = lsb(pawns);
 		pop_bit(pawns, square);
+
 		eval += 1000;
 		if (turn == WHITE) {
 			eval += (pawn_map[63 - (square)]-3) * 150;
@@ -125,11 +127,12 @@ static int CountEval(Position* position, U64* head, Color turn, int* major_count
 			}
 		}
 	}
-	U64 rooks = *(head + 2);
+	U64 rooks = position->pieceBB[ROOK] & color_bb;
 	while (rooks) {
-		int square = pop_lsb(&rooks);
+		int square = lsb(rooks);
+		pop_bit(rooks, square);
 		(*major_count)++;
-		U64 blocking_pieces = position->white_all & position->black_all;
+		U64 blocking_pieces = position->pieceBB[ANY];
 		// open or semi open files
 		blocking_pieces &= (FileABB << (square % 8));
 		blocking_pieces &= turn == WHITE ? ~(Rank1BB) : ~(Rank7BB);
@@ -145,7 +148,7 @@ static int CountEval(Position* position, U64* head, Color turn, int* major_count
 		}
 		eval += 5000;
 		// x ray king?
-		U64 rays = attacks_bb(ROOK, square, 0ULL);
+		U64 rays = piece_attacks[ROOK][square];
 		U64 att = attacks_bb(ROOK, square, position->pieceBB[ANY]);
 		if (rays & (turn == WHITE ? position->blackKing : position->whiteKing)) {
 			int pop = pop_count(att);
@@ -160,7 +163,7 @@ static int CountEval(Position* position, U64* head, Color turn, int* major_count
 		}
 		eval += pop_count(att) * 75;
 	}
-	U64 knights = *(head + 3);
+	U64 knights = position->pieceBB[KNIGHT] & color_bb;
 	while (knights) {
 		(*minor_count)++;
 		int square = pop_lsb(&knights);
@@ -170,7 +173,7 @@ static int CountEval(Position* position, U64* head, Color turn, int* major_count
 		kn_eval += pop_count(att) * 60;
 		eval += kn_eval;
 	}
-	U64 bishops = *(head + 4);
+	U64 bishops = position->pieceBB[BISHOP] & color_bb;
 	while (bishops) {
 		(*minor_count)++;
 		int square = pop_lsb(&bishops);
@@ -180,7 +183,7 @@ static int CountEval(Position* position, U64* head, Color turn, int* major_count
 		eval += (pop_count(att & position->colorBB[!turn])) * 75;
 		eval += 3250;
 	}
-	U64 queens = *(head + 5);
+	U64 queens = position->pieceBB[QUEEN] & color_bb;
 	while (queens) {
 		(*major_count)++;
 		int square = pop_lsb(&queens);
@@ -244,8 +247,8 @@ int FlatEvaluate(Position *pos) {
 	int white_passed_pawn_bonus = 0;
 	int black_passed_pawn_bonus = 0;
 
-	whiteMaterial = CountEval(pos, &pos->white_all, WHITE, &white_majors, &white_minors, &white_passed_pawn_bonus);
-	blackMaterial = CountEval(pos, &pos->black_all, BLACK, &black_majors, &black_minors, &black_passed_pawn_bonus);
+	whiteMaterial = CountEval(pos, WHITE, &white_majors, &white_minors, &white_passed_pawn_bonus);
+	blackMaterial = CountEval(pos, BLACK, &black_majors, &black_minors, &black_passed_pawn_bonus);
 
 	int piece_count_total = white_minors + black_minors + white_majors + black_majors;
 	

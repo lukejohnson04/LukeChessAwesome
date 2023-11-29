@@ -4,7 +4,7 @@
 #define U64 unsigned long long
 #define U16 uint16_t
 
-#define FileABB 0x0101010101010101ULL
+#define FileABB (U64)0x0101010101010101ULL
 #define FileBBB FileABB << 1
 #define FileCBB FileABB << 2
 #define FileDBB FileABB << 3
@@ -13,14 +13,14 @@
 #define FileGBB FileABB << 6
 #define FileHBB FileABB << 7
 
-#define Rank1BB 0xFF
-#define Rank2BB Rank1BB << 1
-#define Rank3BB Rank1BB << 2
-#define Rank4BB Rank1BB << 3
-#define Rank5BB Rank1BB << 4
-#define Rank6BB Rank1BB << 5
-#define Rank7BB Rank1BB << 6
-#define Rank8BB Rank1BB << 7
+#define Rank8BB (U64)0xFF
+#define Rank7BB Rank8BB << 1
+#define Rank6BB Rank8BB << 2
+#define Rank5BB Rank8BB << 3
+#define Rank4BB Rank8BB << 4
+#define Rank3BB Rank8BB << 5
+#define Rank2BB Rank8BB << 6
+#define Rank1BB Rank8BB << 7
 
 
 
@@ -37,9 +37,9 @@ enum {
 };
 
 
-#define set_bit(bitboard, square) (bitboard |= (1ULL << square))
-#define get_bit(bitboard, square) (bitboard & (1ULL << square))
-#define pop_bit(bitboard, square) (get_bit(bitboard, square) ? bitboard ^= (1ULL << square) : 0)
+#define set_bit(bitboard, square) (bitboard |= (1ULL << (square)))
+#define get_bit(bitboard, square) (bitboard & (1ULL << (square)))
+#define pop_bit(bitboard, square) (get_bit(bitboard, square) ? bitboard ^= (1ULL << (square)) : 0)
 #define square_bb(square) (1ULL << square)
 // handy trick to see if there is more than one bit
 #define more_than_one(bb) (bb & (bb - 1))

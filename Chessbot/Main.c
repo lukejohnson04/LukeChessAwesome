@@ -112,8 +112,8 @@ void ReadMoves(char* data) {
 	int move_count = 0;
 
 	Position position;
-	PositionInit(&position);
-	PositionInitStartPos(&position);
+	char fen[] = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+	PositionLoadFen(&position, fen, strlen(fen));
 
 
 	while (*it != '0' && *it != '\0') {
@@ -164,11 +164,6 @@ void ReadMoves(char* data) {
 		it += 5;
 	}
 
-	//CArray* moves = PositionGenerateMoves(&position, position.turn);
-	//PositionRemoveIllegalMoves(&position, moves);
-	//printf("%jd legal moves\n", moves->size);
-	//CArray_terminate(moves);
-
 	//DebugOutputBB(position.blockers_for_king[WHITE]);
 	//DebugOutputBB(position.blockers_for_king[BLACK]);
 	int maximizing = position.turn == WHITE ? 1 : 0;
@@ -179,6 +174,14 @@ void ReadMoves(char* data) {
 
 
 void debug() {
+	Position pos;
+	char startpos_fen[] = "2k5/3b4/4n3/2Q5/K5B1/8/8/8 b - - 0 1";
+	//PositionMakeMove(&pos, CreateMove(e2, e4));
+	PositionLoadFen(&pos, startpos_fen, strlen(startpos_fen));
+	Moves moves = PositionGenerateMoves(&pos, pos.turn);
+	PositionRemoveIllegalMoves(&pos, &moves);
+	DebugMoves(moves);
+	//Perft(&pos, 1);
 	return;
 }
 
@@ -232,6 +235,29 @@ int main() {
 		else if (strncmp(it, "debug", word.len) == 0) {
 			debug();
 			fflush(stdout);
+		}
+		else if (strncmp(it, "perft", word.len) == 0) {
+			int depth = 0;
+			it += 6;
+			int ind = 0;
+			while (it[ind] != '\n' && it[ind] != '\0' && it[ind] != ' ') {
+				depth *= 10;
+				depth += it[ind] - '0';
+				ind++;
+			}
+			Position pos;
+			char startpos_fen[] = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+			char pos2_fen[] = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - ";
+			char pos3_fen[] = "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - ";
+			char pos4_fen[] = "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1";
+			char pos5_fen[] = "rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8";
+			char debug_fen[] = "rnq2k1r/pp2bppp/2p5/8/P1B5/8/1PP1NnPP/RNBQK2R b KQ - 0 9";
+			char en_passant_forced_fen[] = "8/8/7p/5K1k/6Pp/7P/8/8 b - g3 0 1";
+			
+			PositionLoadFen(&pos, startpos_fen, strlen(startpos_fen));
+			//PositionMakeMove(&pos, CreateMove(d7, c8) | PROMOTION | PROMOTE_QUEEN);
+			
+			Perft(&pos, depth);
 		}
 	}
 
