@@ -137,6 +137,7 @@
     <ClCompile Include="c_array.c" />
     <ClCompile Include="Evaluate.c" />
     <ClCompile Include="FindBestMove.c" />
+    <ClCompile Include="Magic.c" />
     <ClCompile Include="Main.c" />
     <ClCompile Include="Perft.c" />
     <ClCompile Include="Position.c" />
@@ -146,6 +147,7 @@
     <ClInclude Include="c_array.h" />
     <ClInclude Include="Evaluate.h" />
     <ClInclude Include="FindBestMove.h" />
+    <ClInclude Include="Magic.h" />
     <ClInclude Include="Perft.h" />
     <ClInclude Include="Position.h" />
   </ItemGroup>

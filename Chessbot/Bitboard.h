@@ -23,6 +23,9 @@
 #define Rank2BB (Rank8BB << (6*8))
 #define Rank1BB (Rank8BB << (7*8))
 
+#define rankBB(num) (Rank8BB << (num*8))
+#define fileBB(num) (FileABB << (num))
+
 
 
 enum {
@@ -41,9 +44,19 @@ enum {
 #define set_bit(bitboard, square) (bitboard |= (1ULL << (square)))
 #define get_bit(bitboard, square) (bitboard & (1ULL << (square)))
 #define pop_bit(bitboard, square) (get_bit(bitboard, square) ? bitboard ^= (1ULL << (square)) : 0)
-#define square_bb(square) (1ULL << square)
+#define square_bb(square) (1ULL << (square))
 // handy trick to see if there is more than one bit
 #define more_than_one(bb) (bb & (bb - 1))
+
+
+inline U16 pop_count(U64 bb) {
+	U16 ans = 0;
+	while (bb) {
+		ans++;
+		bb &= bb - 1;
+	}
+	return ans;
+}
 
 
 inline char lsb(U64 bb) {
@@ -53,23 +66,14 @@ inline char lsb(U64 bb) {
 }
 
 
-inline char pop_lsb(U64* bb) {
-	char a = lsb(*bb);
-	*bb &= ((*bb) - 1);
-	return a;
-}
-
 inline void pop_lsb_discard(U64* bb) {
 	*bb &= ((*bb) - 1);
 }
 
-inline U16 pop_count(U64 bb) {
-	U16 ans = 0;
-	while (bb) {
-		ans++;
-		bb &= bb - 1;
-	}
-	return ans;
+inline char pop_lsb(U64* bb) {
+	char a = lsb(*bb);
+	pop_lsb_discard(bb);
+	return a;
 }
 
 

@@ -36,6 +36,9 @@
     <ClCompile Include="Bitboard.c">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="Magic.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Evaluate.h">
@@ -54,6 +57,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Perft.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Magic.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>

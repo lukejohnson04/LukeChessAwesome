@@ -96,17 +96,16 @@ typedef struct {
 	
 	U64 blockers_for_king[2];
 	int king_squares[2];
-
+	Color turn;
+	
 	char board[64];
 
-	Color turn;
 	int is_check;
 	int castling_rights;
 	int en_passant_square;
 	int castled;
 
 	U16 last_move;
-	U16 second_last_move;
 
 	U16 halfmove_clock;
 	U16 fullmove_counter;
@@ -178,7 +177,7 @@ int aligned(U16 sq1, U16 sq2);
 extern char num_squares_to_edge[64][8];
 extern char knight_control_map[64];
 extern U64 BetweenBB[64][64];
-extern U64 piece_attacks[6][64];
+extern U64 piece_attacks[7][64];
 //extern char bishop_control_map[64];
 //extern char queen_control_map[64];
 
