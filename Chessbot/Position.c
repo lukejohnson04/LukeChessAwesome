@@ -2,8 +2,11 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <ctype.h>
+#include <inttypes.h>
+
 #include "c_array.h"
 #include "Magic.h"
+#include "Zoborist.h"
 
 const int directions[8] = {
 	8, -8, -1, 1, 7, -7, 9, -9
@@ -137,6 +140,7 @@ static inline void PositionPutPiece(Position* pos, PieceType pt, Color color, U1
 	set_bit(pos->colorBB[color], sqr);
 	set_bit(pos->pieceBB[ANY], sqr);
 	pos->board[sqr] = (char)(pt | (color << 4));
+	pos->hash ^= ZHashGetRand(pt, color, sqr);
 }
 
 
@@ -282,6 +286,9 @@ void DebugOutputPosition(Position *pos) {
 		}
 	}
 	printf("\n");
+	U64 hash = ZHash(pos);
+	printf("Hash: 0x%" PRIx64 "\n", hash);
+	printf("\n");
 }
 
 
@@ -377,6 +384,9 @@ static inline void MovePiece(Position* pos, U16 from, U16 to, PieceType pt, Colo
 	pos->colorBB[color] ^= move_bb;
 	pos->board[from] = ANY;
 	pos->board[to] = (char)(pt | (color << 4));
+
+	pos->hash ^= ZHashGetRand(pt, pos->turn, from);
+	pos->hash ^= ZHashGetRand(pt, pos->turn, to);
 }
 
 
@@ -390,23 +400,96 @@ static inline void NegateCastling(Position *pos, Color color) {
 }
 
 
+static inline U64 IncrementHashEnPassant(Position* pos, U64 hash) {
+	U16 capture_sqr = pos->en_passant_square;
+	if (pos->turn == WHITE) {
+		capture_sqr += 8;
+	}
+	else {
+		capture_sqr -= 8;
+	}
+	pos->hash ^= ZHashGetRand(PAWN, !pos->turn, capture_sqr);
+}
+
+
+static inline U64 IncrementHash(Position *pos, U64 hash, U16 move) {
+	U16 from = from_sqr(move);
+	U16 to = to_sqr(move);
+	U16 special_type = get_special_type(move);
+	// castling increment can be much better
+	if ((pos->castling_rights & WHITE_CASTLE_KINGSIDE) && (from == h1 || to == h1 || from == e1)) {
+		pos->hash ^= ZHashGetRandCastle(WHITE_CASTLE_KINGSIDE);
+	} if ((pos->castling_rights & BLACK_CASTLE_KINGSIDE) && (from == h8 || to == h8 || from == e8)) {
+		pos->hash ^= ZHashGetRandCastle(BLACK_CASTLE_KINGSIDE);
+	} if ((pos->castling_rights & WHITE_CASTLE_QUEENSIDE) && (from == a1 || to == a1 || from == e1)) {
+		pos->hash ^= ZHashGetRandCastle(WHITE_CASTLE_QUEENSIDE);
+	} if ((pos->castling_rights & BLACK_CASTLE_QUEENSIDE) && (from == a8 || to == a8 || from == e8)) {
+		pos->hash ^= ZHashGetRandCastle(BLACK_CASTLE_QUEENSIDE);
+	}
+
+
+	// increment the actual moving piece
+	PieceType pt = PositionGetPiece(pos, from);
+	pos->hash ^= ZHashGetRand(pt, pos->turn, from);
+	pos->hash ^= ZHashGetRand(pt, pos->turn, to);
+
+	// negate castling if the king moves
+	if (pt == KING) {
+		if (pos->turn == WHITE) {
+			if (pos->castling_rights & WHITE_CASTLE_KINGSIDE) {
+				pos->hash ^= ZHashGetRandCastle(WHITE_CASTLE_KINGSIDE);
+			}
+			if (pos->castling_rights & WHITE_CASTLE_QUEENSIDE) {
+				pos->hash ^= ZHashGetRandCastle(WHITE_CASTLE_QUEENSIDE);
+			}
+		} else {
+			if (pos->castling_rights & BLACK_CASTLE_KINGSIDE) {
+				pos->hash ^= ZHashGetRandCastle(BLACK_CASTLE_KINGSIDE);
+			} if (pos->castling_rights & BLACK_CASTLE_QUEENSIDE) {
+				pos->hash ^= ZHashGetRandCastle(BLACK_CASTLE_QUEENSIDE);
+			}
+		}
+	}
+
+
+	// en passant and captures
+	if (special_type == EN_PASSANT) {
+		pos->hash = IncrementHashEnPassant(pos, pos->hash);
+	} else if (pos->board[to] != ANY) {
+		PieceType capture_type = PositionGetPiece(pos, to);
+		pos->hash ^= ZHashGetRand(capture_type, !pos->turn, to);
+	} if (special_type == PROMOTION) {
+		U16 promotion_type = get_promotion_type(move);
+		pos->hash ^= ZHashGetRand(PAWN, pos->turn, from);
+		pos->hash ^= ZHashGetRand(promotion_type, pos->turn, to);
+	}
+	// increment en passant square
+	if (pt == PAWN && abs(from - to) == 16) {
+		U16 sqr = to + (pos->turn == WHITE ? 8 : -8);
+		pos->hash ^= ZHashGetRandEnPassant(from % 8);
+	}
+	// finally increment turn
+	pos->hash ^= ZHashGetRandTurn();
+}
+
+
 void PositionMakeMove(Position* pos, U16 move) {
 	U16 from = from_sqr(move);
 	U16 to = to_sqr(move);
 	U16 special_type = get_special_type(move);
 	
-	if ((from == h1 || to == h1)) {
-		pos->castling_rights &= (~WHITE_CASTLE_KINGSIDE);
-	} if ((from == h8 || to == h8)) {
-		pos->castling_rights &= (~BLACK_CASTLE_KINGSIDE);
-	} if ((from == a1 || to == a1)) {
-		pos->castling_rights &= (~WHITE_CASTLE_QUEENSIDE);
-	} if ((from == a8 || to == a8)) {
-		pos->castling_rights &= (~BLACK_CASTLE_QUEENSIDE);
-	} if (from == e1) {
-		pos->castling_rights &= ~(WHITE_CASTLE_KINGSIDE | WHITE_CASTLE_QUEENSIDE);
-	} if (from == e8) {
-		pos->castling_rights &= ~(BLACK_CASTLE_KINGSIDE | BLACK_CASTLE_QUEENSIDE);
+	if ((pos->castling_rights & WHITE_CASTLE_KINGSIDE) && (from == h1 || to == h1 || from == e1)) {
+		pos->castling_rights ^= WHITE_CASTLE_KINGSIDE;
+		pos->hash ^= ZHashGetRandCastle(WHITE_CASTLE_KINGSIDE);
+	} if ((pos->castling_rights & BLACK_CASTLE_KINGSIDE) && (from == h8 || to == h8 || from == e8)) {
+		pos->castling_rights ^= BLACK_CASTLE_KINGSIDE;
+		pos->hash ^= ZHashGetRandCastle(BLACK_CASTLE_KINGSIDE);
+	} if ((pos->castling_rights & WHITE_CASTLE_QUEENSIDE) && (from == a1 || to == a1 || from == e1)) {
+		pos->castling_rights ^= WHITE_CASTLE_QUEENSIDE;
+		pos->hash ^= ZHashGetRandCastle(WHITE_CASTLE_QUEENSIDE);
+	} if ((pos->castling_rights & BLACK_CASTLE_QUEENSIDE) && (from == a8 || to == a8 || from == e8)) {
+		pos->castling_rights ^= BLACK_CASTLE_QUEENSIDE;
+		pos->hash ^= ZHashGetRandCastle(BLACK_CASTLE_QUEENSIDE);
 	}
 	
 
@@ -423,13 +506,14 @@ void PositionMakeMove(Position* pos, U16 move) {
 		pop_bit(pos->colorBB[!color], capture_sqr);
 		pop_bit(pos->pieceBB[PAWN], capture_sqr);
 		pos->board[capture_sqr] = ANY;
-	
+		pos->hash ^= ZHashGetRand(PAWN, !color, capture_sqr);
 	} else {
 		if (pos->board[to] != ANY) {
 			PieceType pt = PositionGetPiece(pos, to);
 			pop_bit(pos->colorBB[!color], to);
 			pop_bit(pos->pieceBB[pt], to);
 			pos->board[to] = ANY;
+			pos->hash ^= ZHashGetRand(pt, !color, to);
 		}
 	}
 	pos->en_passant_square = 0;
@@ -456,6 +540,7 @@ void PositionMakeMove(Position* pos, U16 move) {
 		pop_bit(pos->pieceBB[PAWN], from);
 		pop_bit(pos->colorBB[color], from);
 		pos->board[from] = ANY;
+		pos->hash ^= ZHashGetRand(PAWN, color, from);
 		// change these to put piece
 		PieceType new_pt = ANY;
 		if (promotion_type == PROMOTE_QUEEN) {
@@ -650,6 +735,7 @@ fin:
 	RecalculateBlockers(pos, !pos->turn);
 
 	pos->is_check = PositionIsCheck(pos, pos->turn);
+	pos->hash = ZHash(pos);
 }
 
 

@@ -141,6 +141,7 @@
     <ClCompile Include="Main.c" />
     <ClCompile Include="Perft.c" />
     <ClCompile Include="Position.c" />
+    <ClCompile Include="Zoborist.c" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Bitboard.h" />
@@ -150,6 +151,7 @@
     <ClInclude Include="Magic.h" />
     <ClInclude Include="Perft.h" />
     <ClInclude Include="Position.h" />
+    <ClInclude Include="Zoborist.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

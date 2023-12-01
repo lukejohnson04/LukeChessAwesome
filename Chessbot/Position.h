@@ -99,6 +99,7 @@ typedef struct {
 	Color turn;
 	
 	char board[64];
+	U64 hash;
 
 	int is_check;
 	int castling_rights;

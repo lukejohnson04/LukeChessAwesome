@@ -279,9 +279,9 @@ U64 set_occupancy(int perm_num, int relevant_bits, U64 attack_mask) {
 	return occupancy;
 }
 
-// 1277857512
-// 1804289383
-uint32_t state = 1804289383;
+// 1804289383 - number used for all magic generations
+// 1277857512 - zoborist hash number
+static uint32_t state = 1277857512;
 
 // generates a random 32-bit number
 uint32_t gen_random_u32_number() {

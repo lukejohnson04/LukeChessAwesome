@@ -11,6 +11,7 @@
 #include "FindBestMove.h"
 #include "Perft.h"
 #include "Magic.h"
+#include "Zoborist.h"
 
 #define BYTE_TO_BINARY_PATTERN "%c%c%c%c%c%c%c%c"
 #define BYTE_TO_BINARY(byte)  \
@@ -172,11 +173,13 @@ void ReadMoves(char* data) {
 	//DebugOutputBB(position.blockers_for_king[WHITE]);
 	//DebugOutputBB(position.blockers_for_king[BLACK]);
 	
-	int depth = 6;
-	if (moves <= 6) {
-		//depth = max_depth - 1;
+	int depth = 7;
+	if (moves <= 7) {
+		depth -= 1;
 	}
-	SearchNode head = NegaMax(&position, depth, position.turn == WHITE ? 1 : 0, -INF, INF, 2);
+	DebugOutputPosition(&position);
+	//MoveEntry head = NegaMax(&position, depth, position.turn == WHITE ? 1 : 0, -INF, INF, 2);
+	MoveEntry head = IterativeDeepSearch(&position, depth, position.turn == WHITE ? 1 : 0);
 	printf("Best move has eval: %d\n", head.eval);
 	BestMoveOutput(head.move);
 }
@@ -200,8 +203,10 @@ int main() {
 
 	// fix lol
 	MagicInit();
+	ZHashInit();
 	PositionSystemInit();
-	
+	InitTranspositionTable();
+
 	while (true) {
 		if (fgets(input, sizeof(input), stdin) == NULL) {
 			break;
