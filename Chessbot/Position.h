@@ -95,15 +95,15 @@ typedef struct {
 	U64 colorBB[2];
 	
 	U64 blockers_for_king[2];
-	int king_squares[2];
+	U16 king_squares[2];
 	Color turn;
 	
 	char board[64];
 
 	int is_check;
 	int castling_rights;
-	int en_passant_square;
 	int castled;
+	U16 en_passant_square;
 
 	U16 last_move;
 
@@ -116,11 +116,11 @@ typedef struct {
 U64 Pieces(Position *position, PieceType pt, Color color);
 
 // Generates an attack ray based on occupied squares
-U64 attacks_bb(PieceType pt, int square, U64 occupied);
-U64 attackers_to(Position* position, int target, U64 occupied);
+U64 attacks_bb(PieceType pt, U16 square, U64 occupied);
+U64 attackers_to(Position* position, U16 target, U64 occupied);
 
-int does_piece_attack_square(Position* position, PieceType pt, int piece_pos, int target);
-int does_piece_attack_bb(Position* position, PieceType pt, int piece_pos, U64 target);
+int does_piece_attack_square(Position* position, PieceType pt, U16 piece_pos, U16 target);
+int does_piece_attack_bb(Position* position, PieceType pt, U16 piece_pos, U64 target);
 
 void PositionSystemInit();
 void PositionInit(Position* pos);
@@ -128,10 +128,8 @@ void PositionInitStartPos(Position* pos);
 void PositionLoadFen(Position* pos, const char* fen);
 
 
-void GenerateSlidingMoves(Position* position, int piece_pos, Color turn, Moves* moves, const char gen_straight_moves, const char gen_diag_moves);
-void GenerateKnightMoves(Position* position, int piece_pos, Color turn, Moves* moves);
-void GeneratePawnMoves(Position* position, int piece_pos, Color turn, Moves* moves);
-void GenerateKingMoves(Position* position, Color turn, Moves* moves);
+void GenerateKnightMoves(Position* position, U16 piece_pos, Color turn, Moves* moves);
+void GeneratePawnMoves(Position* position, U16 piece_pos, Color turn, Moves* moves);
 
 Moves PositionGenerateMoves(Position* position, Color turn);
 void PositionRemoveIllegalMoves(Position* position, Moves* moves);
@@ -146,13 +144,6 @@ int IsMoveLegal(Position* position, U16 move);
 
 inline PieceType PositionGetPiece(Position* position, U16 square) {
 	return position->board[square] & 7;
-	U64 bb = square_bb(square);
-	for (int i = 1; i < 7; i++) {
-		if (position->pieceBB[i] & bb) {
-			return i;
-		}
-	}
-	return 0;
 }
 
 

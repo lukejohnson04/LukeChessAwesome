@@ -120,13 +120,13 @@ void ReadMoves(char* data) {
 	const char fen[] = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 	PositionLoadFen(&position, fen);
 
-
+	int moves = 0;
 	while (*it != '0' && *it != '\0') {
-		int from_col = it[0] - 'a';
-		int from_row = -(it[1] - '8');
+		U16 from_col = it[0] - 'a';
+		U16 from_row = -(it[1] - '8');
 		U16 from = from_row * 8 + from_col;
-		int to_col = it[2] - 'a';
-		int to_row = -(it[3] - '8');
+		U16 to_col = it[2] - 'a';
+		U16 to_row = -(it[3] - '8');
 		U16 to = to_row * 8 + to_col;
 
 		//printf("%d %d to %d %d", from_col, from_row, to_col, to_row);
@@ -157,12 +157,13 @@ void ReadMoves(char* data) {
 				((position.castling_rights & BLACK_CASTLE_QUEENSIDE) && from == e8 && to == c8)) {
 				move |= CASTLING;
 			}
-			if (position.en_passant_square && to == position.en_passant_square) {
+			if (position.en_passant_square && PositionGetPiece(&position, from) == PAWN && to == position.en_passant_square) {
 				move |= EN_PASSANT;
 			}
 		}
 
 		PositionMakeMove(&position, move);
+		moves++;
 		if (it[4] == '\0') {
 			break;
 		}
@@ -171,8 +172,11 @@ void ReadMoves(char* data) {
 	//DebugOutputBB(position.blockers_for_king[WHITE]);
 	//DebugOutputBB(position.blockers_for_king[BLACK]);
 	
-	SearchNode head = NegaMax(&position, 6, position.turn == WHITE ? 1 : 0, -INF, INF);
-
+	int depth = 6;
+	if (moves <= 6) {
+		//depth = max_depth - 1;
+	}
+	SearchNode head = NegaMax(&position, depth, position.turn == WHITE ? 1 : 0, -INF, INF, 2);
 	printf("Best move has eval: %d\n", head.eval);
 	BestMoveOutput(head.move);
 }
@@ -256,10 +260,11 @@ int main() {
 			char pos3_fen[] = "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - -";
 			char pos4_fen[] = "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1";
 			char pos5_fen[] = "rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8";
+			char pos6_fen[] = "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10";
 			
-			PositionLoadFen(&pos, pos2_fen);
+			PositionLoadFen(&pos, startpos_fen);
 			
-			int divide = 1;
+			int divide = 0;
 			if (divide) {
 				Moves moves = PositionGenerateMoves(&pos, pos.turn);
 				PositionRemoveIllegalMoves(&pos, &moves);

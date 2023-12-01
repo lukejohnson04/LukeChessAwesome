@@ -176,12 +176,6 @@ const U64 rook_magic[] = {
 };
 
 
-U64 bishop_occupancy(U16 pos);
-U64 rook_occupancy(U16 pos);
-U64 gen_attacks_bishop(U16 pos, U64 occupancy);
-U64 gen_attacks_rook(U16 pos, U64 occupancy);
-
-
 U64 bishop_occupancy(U16 pos) {
 	U64 res = 0ULL;
 	int og_rank = pos / 8;
@@ -349,7 +343,6 @@ U64 find_magic_number(U16 square, int relevant_bits, PieceType pt) {
 	// generate magic number candidates until we find one that works
 	for (int count = 0; count < 100000000; count++) {
 		U64 magic = gen_magic_number();
-		int cnt = pop_count((attack_mask * magic) & 0xFF00000000000000);
 		// need at least 6 leftmost bits i suppose..?
 		if (pop_count((attack_mask * magic) & 0xFF00000000000000) < 6) {
 			continue;
@@ -399,7 +392,7 @@ void GenMagicNumbers() {
 
 
 
-static inline U64 get_bishop_attacks(U16 sqr, U64 occupancy) {
+inline U64 get_bishop_attacks(U16 sqr, U64 occupancy) {
 	// if we do this we get just the subset / raw data of occupiers
 	occupancy &= bishop_pseudo_attacks[sqr];
 	// remember to get the index its the occupancy
@@ -409,7 +402,7 @@ static inline U64 get_bishop_attacks(U16 sqr, U64 occupancy) {
 }
 
 
-static inline U64 get_rook_attacks(U16 sqr, U64 occupancy) {
+inline U64 get_rook_attacks(U16 sqr, U64 occupancy) {
 	// if we do this we get just the subset / raw data of occupiers
 	occupancy &= rook_pseudo_attacks[sqr];
 	// remember to get the index its the occupancy
@@ -440,20 +433,13 @@ void MagicInit() {
 		for (int ind = 0; ind < rook_indices; ind++) {
 			// rook
 			U64 occupancy = set_occupancy(ind, rook_relevant_bits, mask_rook);
-			int magic_index = (occupancy * rook_magic[sqr]) >> (64 - rook_relevant_bits);
+			int magic_index = (int)((occupancy * rook_magic[sqr]) >> (64 - rook_relevant_bits));
 			rook_attacks[sqr][magic_index] = gen_attacks_rook(sqr, occupancy);
 		} for (int ind = 0; ind < bishop_indices; ind++) {
 			// bishop
 			U64 occupancy = set_occupancy(ind, bishop_relevant_bits, mask_bishop);
-			int magic_index = (occupancy * bishop_magic[sqr]) >> (64 - bishop_relevant_bits);
+			int magic_index = (int)((occupancy * bishop_magic[sqr]) >> (64 - bishop_relevant_bits));
 			bishop_attacks[sqr][magic_index] = gen_attacks_bishop(sqr, occupancy);
 		}
 	}
-
-	// test
-	U64 occupancy = 0ULL;
-	set_bit(occupancy, e5);
-	set_bit(occupancy, d2);
-	U64 b_att = get_rook_attacks(d4, occupancy);
-	DebugOutputBB(b_att);
 }

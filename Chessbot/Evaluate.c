@@ -130,7 +130,7 @@ static int CountEval(Position* position, Color turn, int* major_count, int* mino
 	}
 	U64 rooks = position->pieceBB[ROOK] & color_bb;
 	while (rooks) {
-		int square = lsb(rooks);
+		U16 square = lsb(rooks);
 		pop_bit(rooks, square);
 		(*major_count)++;
 		U64 blocking_pieces = position->pieceBB[ANY];
@@ -178,10 +178,10 @@ static int CountEval(Position* position, Color turn, int* major_count, int* mino
 	U64 bishops = position->pieceBB[BISHOP] & color_bb;
 	while (bishops) {
 		(*minor_count)++;
-		int square = lsb(bishops);
+		U16 square = lsb(bishops);
 		pop_lsb_discard(&bishops);
 		// squares it controls
-		U64 att = attacks_bb(BISHOP, square, position->pieceBB[ANY]^square_bb(square));
+		U64 att = attacks_bb(BISHOP, square, position->pieceBB[ANY]);
 		eval += (pop_count(att) - 4) * 100;
 		eval += (pop_count(att & position->colorBB[!turn])) * 75;
 		eval += 3250;
@@ -197,7 +197,7 @@ static int CountEval(Position* position, Color turn, int* major_count, int* mino
 }
 
 
-int CalcEvalOpponentKingDriveToEdge(char king_pos) {
+static int CalcEvalOpponentKingDriveToEdge(U16 king_pos) {
 	int opponentKingFile = king_pos % 8;
 	int opponentKingRank = king_pos / 8;
 	int opponentKingDistToCenterFile = MAX(3 - opponentKingFile, opponentKingFile - 4);
@@ -267,8 +267,8 @@ int FlatEvaluate(Position *pos) {
 	}
 
 	
-	const int white_king = pos->king_squares[WHITE];
-	const int black_king = pos->king_squares[BLACK];
+	const U16 white_king = pos->king_squares[WHITE];
+	const U16 black_king = pos->king_squares[BLACK];
 
 	// Castling bonus for opening and middlegame
 	if (gamestate == OPENING || gamestate == MIDDLEGAME) {
@@ -321,6 +321,7 @@ int FlatEvaluate(Position *pos) {
 	
 
 	// Defenders and attackers near king
+#ifdef PENIS
 	if (1 == 0) {
 		U64 white_king_bb = pos->pieceBB[KING] & pos->colorBB[WHITE];
 		U64 black_king_bb = pos->pieceBB[KING] & pos->colorBB[BLACK];
@@ -411,7 +412,7 @@ int FlatEvaluate(Position *pos) {
 			}
 		}
 	}
-
+#endif
 	/*
 	
 	int white_king_pos = lsb(pos->bb_pieces[KING] & PositionColor(*pos, PIECE_WHITE));

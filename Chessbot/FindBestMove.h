@@ -6,4 +6,6 @@ typedef struct {
 	int eval;
 } SearchNode;
 
-SearchNode NegaMax(Position* position, int depth, int maximizing_player, int alpha, int beta);
+SearchNode NegaMax(Position* position, int depth, int maximizing_player, int alpha, int beta, int extensions_left);
+
+const extern int max_depth;

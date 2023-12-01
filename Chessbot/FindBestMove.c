@@ -5,9 +5,21 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+const int max_depth = 6;
+
+SearchNode IterativeDeepSearch(Position* position, int target_depth, int maximizing_player) {
+	int alpha = -INF;
+	int beta = INF;
+
+	int depth;
+	for (depth = 1; depth < target_depth; depth++) {
+		
+	}
+}
 
 
-SearchNode NegaMax(Position* position, int depth, int maximizing_player, int alpha, int beta) {
+
+SearchNode NegaMax(Position* position, int depth, int maximizing_player, int alpha, int beta, int extensions_left) {
 	SearchNode res = { 0,0 };
 	
 	Moves candidates = PositionGenerateMoves(position, maximizing_player ? WHITE : BLACK);
@@ -71,7 +83,16 @@ SearchNode NegaMax(Position* position, int depth, int maximizing_player, int alp
 		U16 move = candidates.moves[ind];
 		Position copy = *position;
 		PositionMakeMove(&copy, move);
-		SearchNode node = NegaMax(&copy, depth - 1, !maximizing_player, -beta, -alpha);
+		SearchNode node;
+		// check extensions (both giving and receiving) extend as long as possible
+		if (depth == 1 && extensions_left > 0 && (copy.is_check || position->is_check)) {
+			node = NegaMax(&copy, depth, !maximizing_player, -beta, -alpha, extensions_left-1);
+		} else if (depth == 1 && extensions_left > 0 && position->board[to_sqr(move)]) {
+			// check extensions
+			node = NegaMax(&copy, depth, !maximizing_player, -beta, -alpha, extensions_left-1);
+		} else {
+			node = NegaMax(&copy, depth - 1, !maximizing_player, -beta, -alpha, extensions_left);
+		}
 		node.eval *= -1;
 		//printf("New best move: %d to %d\tEval: %d\n", from_sqr(move), to_sqr(move), res.eval);
 		if (node.eval > max_eval) {
