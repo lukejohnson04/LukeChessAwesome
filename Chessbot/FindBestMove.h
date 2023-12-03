@@ -2,9 +2,11 @@
 #include "Position.h"
 
 
-
+// if searched, that means moves for it have been generated already
+// if searched = 2, that means its just mate or stalemate. no more calculations ever required
 typedef struct {
 	U64 hash;
+	int searched;
 	int eval;
 	U16 depth;
 	U16 move;

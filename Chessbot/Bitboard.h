@@ -59,20 +59,20 @@ inline U16 pop_count(U64 bb) {
 }
 
 
-inline char lsb(U64 bb) {
-	char idx = 0;
+inline U16 lsb(U64 bb) {
+	U16 idx = 0;
 	_BitScanForward64(&idx, bb);
 	return idx;
 }
 
 
 inline void pop_lsb_discard(U64* bb) {
-	*bb &= ((*bb) - 1);
+	*bb &= (*bb - 1);
 }
 
-inline char pop_lsb(U64* bb) {
-	char a = lsb(*bb);
-	pop_lsb_discard(bb);
+inline U16 pop_lsb(U64* bb) {
+	U16 a = lsb(*bb);
+	*bb &= (*bb - 1);
 	return a;
 }
 

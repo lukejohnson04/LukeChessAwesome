@@ -182,3 +182,7 @@ U16 to_sqr(U16 move);
 U16 from_sqr(U16 move);
 U16 get_special_type(U16 move);
 U16 get_promotion_type(U16 move);
+
+
+
+U64 IncrementHash(Position* pos, U64 hash, U16 move);

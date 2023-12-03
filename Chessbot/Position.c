@@ -140,7 +140,6 @@ static inline void PositionPutPiece(Position* pos, PieceType pt, Color color, U1
 	set_bit(pos->colorBB[color], sqr);
 	set_bit(pos->pieceBB[ANY], sqr);
 	pos->board[sqr] = (char)(pt | (color << 4));
-	pos->hash ^= ZHashGetRand(pt, color, sqr);
 }
 
 
@@ -286,8 +285,7 @@ void DebugOutputPosition(Position *pos) {
 		}
 	}
 	printf("\n");
-	U64 hash = ZHash(pos);
-	printf("Hash: 0x%" PRIx64 "\n", hash);
+	printf("Hash: 0x%" PRIx64 "\n", pos->hash);
 	printf("\n");
 }
 
@@ -384,9 +382,6 @@ static inline void MovePiece(Position* pos, U16 from, U16 to, PieceType pt, Colo
 	pos->colorBB[color] ^= move_bb;
 	pos->board[from] = ANY;
 	pos->board[to] = (char)(pt | (color << 4));
-
-	pos->hash ^= ZHashGetRand(pt, pos->turn, from);
-	pos->hash ^= ZHashGetRand(pt, pos->turn, to);
 }
 
 
@@ -408,68 +403,90 @@ static inline U64 IncrementHashEnPassant(Position* pos, U64 hash) {
 	else {
 		capture_sqr -= 8;
 	}
-	pos->hash ^= ZHashGetRand(PAWN, !pos->turn, capture_sqr);
+	// pop the pawn
+	hash ^= ZHashGetRand(PAWN, !pos->turn, capture_sqr);
+	return hash;
+}
+
+static inline PieceType promotion_type_to_pt(U16 promotion_type) {
+	switch (promotion_type) {
+	case PROMOTE_BISHOP:
+		return BISHOP;
+	case PROMOTE_ROOK:
+		return ROOK;
+	case PROMOTE_QUEEN:
+		return QUEEN;
+	case PROMOTE_KNIGHT:
+		return KNIGHT;
+	}
+	return ANY;
 }
 
 
-static inline U64 IncrementHash(Position *pos, U64 hash, U16 move) {
+U64 IncrementHash(Position *pos, U64 hash, U16 move) {
 	U16 from = from_sqr(move);
 	U16 to = to_sqr(move);
 	U16 special_type = get_special_type(move);
 	// castling increment can be much better
 	if ((pos->castling_rights & WHITE_CASTLE_KINGSIDE) && (from == h1 || to == h1 || from == e1)) {
-		pos->hash ^= ZHashGetRandCastle(WHITE_CASTLE_KINGSIDE);
+		hash ^= ZHashGetRandCastle(WHITE_CASTLE_KINGSIDE);
 	} if ((pos->castling_rights & BLACK_CASTLE_KINGSIDE) && (from == h8 || to == h8 || from == e8)) {
-		pos->hash ^= ZHashGetRandCastle(BLACK_CASTLE_KINGSIDE);
+		hash ^= ZHashGetRandCastle(BLACK_CASTLE_KINGSIDE);
 	} if ((pos->castling_rights & WHITE_CASTLE_QUEENSIDE) && (from == a1 || to == a1 || from == e1)) {
-		pos->hash ^= ZHashGetRandCastle(WHITE_CASTLE_QUEENSIDE);
+		hash ^= ZHashGetRandCastle(WHITE_CASTLE_QUEENSIDE);
 	} if ((pos->castling_rights & BLACK_CASTLE_QUEENSIDE) && (from == a8 || to == a8 || from == e8)) {
-		pos->hash ^= ZHashGetRandCastle(BLACK_CASTLE_QUEENSIDE);
+		hash ^= ZHashGetRandCastle(BLACK_CASTLE_QUEENSIDE);
 	}
 
 
 	// increment the actual moving piece
 	PieceType pt = PositionGetPiece(pos, from);
-	pos->hash ^= ZHashGetRand(pt, pos->turn, from);
-	pos->hash ^= ZHashGetRand(pt, pos->turn, to);
+	if (pt == ANY) {
+		printf("UH OH!!!!");
+	}
+	hash ^= ZHashGetRand(pt, pos->turn, from);
+	hash ^= ZHashGetRand(pt, pos->turn, to);
 
 	// negate castling if the king moves
 	if (pt == KING) {
 		if (pos->turn == WHITE) {
 			if (pos->castling_rights & WHITE_CASTLE_KINGSIDE) {
-				pos->hash ^= ZHashGetRandCastle(WHITE_CASTLE_KINGSIDE);
+				hash ^= ZHashGetRandCastle(WHITE_CASTLE_KINGSIDE);
 			}
 			if (pos->castling_rights & WHITE_CASTLE_QUEENSIDE) {
-				pos->hash ^= ZHashGetRandCastle(WHITE_CASTLE_QUEENSIDE);
+				hash ^= ZHashGetRandCastle(WHITE_CASTLE_QUEENSIDE);
 			}
 		} else {
 			if (pos->castling_rights & BLACK_CASTLE_KINGSIDE) {
-				pos->hash ^= ZHashGetRandCastle(BLACK_CASTLE_KINGSIDE);
+				hash ^= ZHashGetRandCastle(BLACK_CASTLE_KINGSIDE);
 			} if (pos->castling_rights & BLACK_CASTLE_QUEENSIDE) {
-				pos->hash ^= ZHashGetRandCastle(BLACK_CASTLE_QUEENSIDE);
+				hash ^= ZHashGetRandCastle(BLACK_CASTLE_QUEENSIDE);
 			}
 		}
 	}
 
 
 	// en passant and captures
-	if (special_type == EN_PASSANT) {
-		pos->hash = IncrementHashEnPassant(pos, pos->hash);
+	if (pos->en_passant_square) {
+		hash ^= ZHashGetRandEnPassant(pos->en_passant_square % 8);
+	} if (special_type == EN_PASSANT) {
+		hash = IncrementHashEnPassant(pos, hash);
 	} else if (pos->board[to] != ANY) {
 		PieceType capture_type = PositionGetPiece(pos, to);
-		pos->hash ^= ZHashGetRand(capture_type, !pos->turn, to);
+		hash ^= ZHashGetRand(capture_type, !pos->turn, to);
 	} if (special_type == PROMOTION) {
-		U16 promotion_type = get_promotion_type(move);
-		pos->hash ^= ZHashGetRand(PAWN, pos->turn, from);
-		pos->hash ^= ZHashGetRand(promotion_type, pos->turn, to);
+		PieceType promotion_type = promotion_type_to_pt(get_promotion_type(move));
+		hash ^= ZHashGetRand(PAWN, pos->turn, from);
+		hash ^= ZHashGetRand(promotion_type, pos->turn, to);
 	}
 	// increment en passant square
 	if (pt == PAWN && abs(from - to) == 16) {
-		U16 sqr = to + (pos->turn == WHITE ? 8 : -8);
-		pos->hash ^= ZHashGetRandEnPassant(from % 8);
+		int file = to % 8;
+		hash ^= ZHashGetRandEnPassant(file);
 	}
 	// finally increment turn
-	pos->hash ^= ZHashGetRandTurn();
+	hash ^= ZHashGetRandTurn();
+	return hash;
 }
 
 
@@ -477,19 +494,16 @@ void PositionMakeMove(Position* pos, U16 move) {
 	U16 from = from_sqr(move);
 	U16 to = to_sqr(move);
 	U16 special_type = get_special_type(move);
+	pos->hash = IncrementHash(pos, pos->hash, move);
 	
 	if ((pos->castling_rights & WHITE_CASTLE_KINGSIDE) && (from == h1 || to == h1 || from == e1)) {
 		pos->castling_rights ^= WHITE_CASTLE_KINGSIDE;
-		pos->hash ^= ZHashGetRandCastle(WHITE_CASTLE_KINGSIDE);
 	} if ((pos->castling_rights & BLACK_CASTLE_KINGSIDE) && (from == h8 || to == h8 || from == e8)) {
 		pos->castling_rights ^= BLACK_CASTLE_KINGSIDE;
-		pos->hash ^= ZHashGetRandCastle(BLACK_CASTLE_KINGSIDE);
 	} if ((pos->castling_rights & WHITE_CASTLE_QUEENSIDE) && (from == a1 || to == a1 || from == e1)) {
 		pos->castling_rights ^= WHITE_CASTLE_QUEENSIDE;
-		pos->hash ^= ZHashGetRandCastle(WHITE_CASTLE_QUEENSIDE);
 	} if ((pos->castling_rights & BLACK_CASTLE_QUEENSIDE) && (from == a8 || to == a8 || from == e8)) {
 		pos->castling_rights ^= BLACK_CASTLE_QUEENSIDE;
-		pos->hash ^= ZHashGetRandCastle(BLACK_CASTLE_QUEENSIDE);
 	}
 	
 
@@ -506,14 +520,12 @@ void PositionMakeMove(Position* pos, U16 move) {
 		pop_bit(pos->colorBB[!color], capture_sqr);
 		pop_bit(pos->pieceBB[PAWN], capture_sqr);
 		pos->board[capture_sqr] = ANY;
-		pos->hash ^= ZHashGetRand(PAWN, !color, capture_sqr);
 	} else {
 		if (pos->board[to] != ANY) {
 			PieceType pt = PositionGetPiece(pos, to);
 			pop_bit(pos->colorBB[!color], to);
 			pop_bit(pos->pieceBB[pt], to);
 			pos->board[to] = ANY;
-			pos->hash ^= ZHashGetRand(pt, !color, to);
 		}
 	}
 	pos->en_passant_square = 0;
@@ -540,7 +552,6 @@ void PositionMakeMove(Position* pos, U16 move) {
 		pop_bit(pos->pieceBB[PAWN], from);
 		pop_bit(pos->colorBB[color], from);
 		pos->board[from] = ANY;
-		pos->hash ^= ZHashGetRand(PAWN, color, from);
 		// change these to put piece
 		PieceType new_pt = ANY;
 		if (promotion_type == PROMOTE_QUEEN) {
@@ -595,6 +606,9 @@ U64 attacks_bb(PieceType pt, U16 square, U64 occupied) {
 		return piece_attacks[KNIGHT][square];
 	case KING:
 		return piece_attacks[KING][square];
+	case PAWN:
+		return 0ULL;
+		//return PawnControlBB[]
 	}
 	return 0ULL;
 }
@@ -745,7 +759,7 @@ fin:
 //}
 
 
-
+// TODO: different protocal for generating moves based on whether you're in check or not
 Moves PositionGenerateMoves(Position* position, Color turn) {
 	Moves moves;
 	moves.count = 0;
@@ -1013,15 +1027,7 @@ int does_piece_attack_bb(Position* position, PieceType pt, U16 piece_pos, U64 ta
 
 // Just king moves and regular piece moves for now
 int IsMoveLegal(Position* position, U16 move) {
-	// double check
-	if (square_bb(to_sqr(move)) & position->colorBB[position->turn]) {
-		return 0;
-	}
-	if (position->is_check == 2 && PositionGetPiece(position, from_sqr(move)) != KING) {
-		return 0;
-	}
-
-
+	
 	U16 special = get_special_type(move);
 	// En passant is legal if king is not attacked after move is made (rare case so this is ok)
 	if (special == EN_PASSANT) {
@@ -1054,6 +1060,9 @@ int IsMoveLegal(Position* position, U16 move) {
 		attacks |= attackers_to(position, sqr2, all_pieces);
 		attacks &= Pieces(position, ANY, position->turn ^ 1);
 		return attacks == 0;
+	}
+	if (square_bb(to_sqr(move)) & position->colorBB[position->turn]) {
+		return 0;
 	}
 	// king move is legal if the destination square is undefended
 	U16 king_square = position->king_squares[position->turn];

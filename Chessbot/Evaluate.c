@@ -167,7 +167,7 @@ static int CountEval(Position* position, Color turn, int* major_count, int* mino
 	U64 knights = position->pieceBB[KNIGHT] & color_bb;
 	while (knights) {
 		(*minor_count)++;
-		int square = lsb(knights);
+		U16 square = lsb(knights);
 		pop_lsb_discard(&knights);
 		int kn_eval = 3000 + ((knight_control_map[square] - 5) * 120);
 

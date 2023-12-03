@@ -16,7 +16,7 @@ void ZHashInit() {
 	for (PieceType pt = PAWN; pt <= KING; pt++) {
 		for (Color color = WHITE; color <= BLACK; color++) {
 			for (U16 sqr = a8; sqr <= h1; sqr++) {
-				random_pieces[(pt - 1) * color][sqr] = gen_random_u64_number();
+				random_pieces[(pt - 1) + (color*6)][sqr] = gen_random_u64_number();
 			}
 		}
 	}
@@ -38,7 +38,7 @@ U64 ZHash(Position* pos) {
 			U64 pieces = pos->pieceBB[pt] & pos->colorBB[color];
 			while (pieces) {
 				U16 sqr = pop_lsb(&pieces);
-				hash ^= random_pieces[(pt - 1) * color][sqr];
+				hash ^= random_pieces[(pt - 1) + (color*6)][sqr];
 			}
 		}
 	}
@@ -60,7 +60,7 @@ U64 ZHash(Position* pos) {
 	// en passant
 	if (pos->en_passant_square) {
 		int file = pos->en_passant_square % 8;
-		hash ^= random_en_passant_square[file];
+		hash ^= ZHashGetRandEnPassant(file);
 	}
 	return hash;
 }
@@ -68,19 +68,23 @@ U64 ZHash(Position* pos) {
 U64 ZHashApplyMove(Position *pos, U64 hash, U16 move) {
 	// xor with the piece thats moving
 	PieceType pt = PositionGetPiece(pos, from_sqr(move));
-	hash ^= random_pieces[(pt - 1) * pos->turn][from_sqr(move)];
-	hash ^= random_pieces[(pt - 1) * pos->turn][to_sqr(move)];
+	hash ^= random_pieces[(pt - 1) + (pos->turn*6)][from_sqr(move)];
+	hash ^= random_pieces[(pt - 1) + (pos->turn*6)][to_sqr(move)];
 	// xor the piece that gets captured
 	PieceType capture_type = PositionGetPiece(pos, to_sqr(move));
 	if (capture_type) {
-		hash ^= random_pieces[(capture_type - 1) * !(pos->turn)][to_sqr(move)];
+		hash ^= random_pieces[(capture_type - 1) + (!(pos->turn) * 6)][to_sqr(move)];
 	}
 	U16 special = get_special_type(move);
 }
 
 
 U64 ZHashGetRand(PieceType pt, Color color, U16 sqr) {
-	return random_pieces[(pt - 1) * color][sqr];
+	if (pt == ANY) {
+		printf("CRITICAL ERROR!!!!!");
+		return 0ULL;
+	}
+	return random_pieces[(pt - 1) + (color * 6)][sqr];
 }
 
 U64 ZHashGetRandCastle(int castle_type) {

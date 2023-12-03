@@ -4,8 +4,8 @@
 static U64 helper(Position* pos, int depth, U64 *captures, U64 *en_passant, U64 *castles, U64 *promotions, U64 *checks, U64 *double_checks, U64 *checkmates, U64 *stalemates) {
 	U64 nodes = 0ULL;
 	Moves moves = PositionGenerateMoves(pos, pos->turn);
-	PositionRemoveIllegalMoves(pos, &moves);
 	if (depth == 0) {
+		PositionRemoveIllegalMoves(pos, &moves);
 		if (moves.count == 0) {
 			if (pos->is_check) {
 				(*checkmates)++;
@@ -35,6 +35,9 @@ static U64 helper(Position* pos, int depth, U64 *captures, U64 *en_passant, U64 
 
 	for (int i = 0; i < moves.count; i++) {
 		U16 move = moves.moves[i];
+		if (!IsMoveLegal(pos, move)) {
+			continue;
+		}
 		Position copy;
 		memcpy(&copy, pos, sizeof(Position));
 		// only count special params on leaf nodes
