@@ -10,6 +10,8 @@ const int max_depth = 6;
 
 
 #define TT_TABLE_SIZE 10000000
+#define CURRENTLY_EVALUATING 99999
+
 
 // hash table
 static struct {
@@ -17,23 +19,24 @@ static struct {
 } tt;
 
 
+
 void InitTranspositionTable() {
-	memset(tt.positions, 0ULL, sizeof(MoveEntry) * TT_TABLE_SIZE);
+	memset(tt.positions, 0, sizeof(MoveEntry) * TT_TABLE_SIZE);
 	printf("Transposition table size: %jd MB\n", (TT_TABLE_SIZE * sizeof(MoveEntry)) / 1000000);
 }
 
 
 
-static inline void SetHashEntry(U64 hash, MoveEntry mv) {
+inline void SetHashEntry(U64 hash, MoveEntry mv) {
 	tt.positions[hash % TT_TABLE_SIZE] = mv;
 }
 
-static inline MoveEntry GetHashEntry(U64 hash) {
+inline MoveEntry GetHashEntry(U64 hash) {
 	return tt.positions[hash % TT_TABLE_SIZE];
 }
 
-static inline int SeenBefore(U64 hash) {
-	if ((U64)&tt.positions[hash % TT_TABLE_SIZE] == 0ULL) {
+inline int SeenBefore(U64 hash) {
+	if (tt.positions[hash % TT_TABLE_SIZE].hash == 0) {
 		return 0;
 	}
 	return 1;
@@ -60,9 +63,16 @@ MoveEntry IterativeDeepSearch(Position* position, U16 target_depth, int maximizi
 	MoveEntry best = { position->hash, 0, -INF, 0, 0 };
 	U16 depth;
 	target_depth = 6;
+	if (SeenBefore(position->hash)) {
+		printf("Position has been seen before\n");
+	}
+	else {
+		printf("Position is unique!\n");
+	}
+	//return NegaMax(position, target_depth, maximizing_player, alpha, beta, 2);
 	for (depth = 1; depth <= target_depth; depth++) {
 		// sort best moves
-		best = NegaMax(position, depth, maximizing_player, alpha, beta, 2);
+		best = NegaMax(position, depth, maximizing_player, alpha, beta, 2, best.move);
 	}
 	return best;
 }
@@ -76,6 +86,7 @@ void OrderMoves(Moves* moves, Position *position, U16 best_move) {
 		moves->moves[0] = best_move;
 		AddMove(moves, temp);
 		start_ind = 1;
+		evals[0] = INF;
 	}
 	for (int i = start_ind; i < moves->count; i++) {
 		U16 move = moves->moves[i];
@@ -94,42 +105,50 @@ void OrderMoves(Moves* moves, Position *position, U16 best_move) {
 		}
 		else if (position->colorBB[!position->turn] & square_bb(to_sqr(move))) {
 			// captures
-			eval += 3500;
+			eval += 3000;
 		}
 		// checks
 		// note: this doesn't ACTUALLY check for if it gives check or not. it literally only checks for direct attacks
 		PieceType pt = PositionGetPiece(position, from_sqr(move));
 		int gives_check = does_piece_attack_square(position, pt, to_sqr(move), position->king_squares[!position->turn]);
 		if (gives_check) {
-			eval += 3000;
+			eval += 2000;
 		}
 
 		evals[i] = eval;
 		int iter = i;
-		while (iter > 1 && evals[iter] > evals[iter-1]) {
+		while (iter > start_ind && evals[iter] > evals[iter-1]) {
 			evals[iter] = evals[iter - 1];
 			evals[iter - 1] = eval;
 			moves->moves[iter] = moves->moves[iter - 1];
 			moves->moves[iter - 1] = move;
+			iter--;
 		}
+	} for (int i = 0; i < moves->count; i++) {
+		//printf("%d ", evals[i]);
 	}
+	//printf("\n");
 }
 
 
-MoveEntry NegaMax(Position* position, U16 depth, int maximizing_player, int alpha, int beta, int extensions_left) {
-	MoveEntry res = { position->hash, 0, 0, depth, position->last_move };
+MoveEntry NegaMax(Position* position, U16 depth, int maximizing_player, int alpha, int beta, int extensions_left, U16 best_move) {
+	// idk why TF you need to pass position->last_move when initializing res... but you do. oh well.
+	MoveEntry res = { position->hash, CURRENTLY_EVALUATING, 0, depth, position->last_move};
 	MoveEntry prev = GetHashEntry(position->hash);
-	U16 best_move = 0;
 	int seen = SeenBefore(position->hash);
 	if (seen) {
-		if (prev.depth > depth || prev.searched == 2 || (prev.searched && prev.depth >= depth)) {
-			return prev;
+		// threefold
+		if (prev.searched == CURRENTLY_EVALUATING) {
+			res.searched = 1;
+			return res;
 		}
 		if (prev.searched) {
+			if (prev.searched == 2 || prev.depth >= depth) {
+				return prev;
+			}
 			best_move = prev.move;
 		}
 	}
-
 	// think about it... with iterative deepening, im generating EVERY move for EVERY position
 	// at EVERY depth level... thats a lot of repitition.
 	// On top of that I'm also doing all these checks and then resorting the entire array every time.
@@ -146,21 +165,22 @@ MoveEntry NegaMax(Position* position, U16 depth, int maximizing_player, int alph
 			res.eval = 0;
 		}
 		res.searched = 2;
+		res.depth = depth;
 		SetHashEntry(position->hash, res);
 		return res;
 	} if (depth == 0) {
 		res.eval = FlatEvaluate(position);
 		res.searched = 1;
+		res.depth = depth;
 		SetHashEntry(position->hash, res);
 		return res;
 	}
-	res.move = moves.moves[0];
-
 
 	int max_eval = -INF;
 	for (int ind = 0; ind < moves.count; ind++) {
 		U16 move = moves.moves[ind];
-		Position copy = *position;
+		Position copy;
+		memcpy(&copy, position, sizeof(Position));
 		PositionMakeMove(&copy, move);
 		
 		// hash the node before negamax so when called recursively
@@ -175,11 +195,11 @@ MoveEntry NegaMax(Position* position, U16 depth, int maximizing_player, int alph
 		//	// check extensions
 		//	node = NegaMax(&copy, depth, !maximizing_player, -beta, -alpha, extensions_left-1);
 		//} else {
-		
-		MoveEntry temp_entry = { copy.hash, 0, 0, 0, move };
 
+
+		MoveEntry temp_entry = { copy.hash, 0, 0, 0, move };
 		SetHashEntry(copy.hash, temp_entry);
-		MoveEntry node = NegaMax(&copy, depth - 1, !maximizing_player, -beta, -alpha, extensions_left);
+		MoveEntry node = NegaMax(&copy, depth - 1, !maximizing_player, -beta, -alpha, extensions_left, 0);
 		node.eval *= -1;
 		//printf("New best move: %d to %d\tEval: %d\n", from_sqr(move), to_sqr(move), res.eval);
 		if (node.eval > max_eval) {
@@ -194,6 +214,7 @@ MoveEntry NegaMax(Position* position, U16 depth, int maximizing_player, int alph
 		}
 	}
 	res.searched = 1;
+	res.depth = depth;
 	SetHashEntry(position->hash, res);
 	return res;
 }

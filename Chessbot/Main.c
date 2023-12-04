@@ -26,6 +26,8 @@
   ((byte) & 0x01 ? '1' : '0') 
 
 
+
+
 static void processUCI(void);
 static void processIsReady(void);
 
@@ -114,13 +116,8 @@ void BestMoveOutput(U16 best_move) {
 }
 
 
-void ReadMoves(char* data) {
-
+void ReadMoves(Position * position, char* data) {
 	char* it = data;
-
-	Position position;
-	const char fen[] = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-	PositionLoadFen(&position, fen);
 
 	int moves = 0;
 	while (*it != '0' && *it != '\0') {
@@ -153,18 +150,18 @@ void ReadMoves(char* data) {
 			move |= PROMOTION;
 			it++;
 		} else {
-			if (((position.castling_rights & WHITE_CASTLE_KINGSIDE) && from == e1 && to == g1) ||
-				((position.castling_rights & WHITE_CASTLE_QUEENSIDE) && from == e1 && to == c1) ||
-				((position.castling_rights & BLACK_CASTLE_KINGSIDE) && from == e8 && to == g8) ||
-				((position.castling_rights & BLACK_CASTLE_QUEENSIDE) && from == e8 && to == c8)) {
+			if (((position->castling_rights & WHITE_CASTLE_KINGSIDE) && from == e1 && to == g1) ||
+				((position->castling_rights & WHITE_CASTLE_QUEENSIDE) && from == e1 && to == c1) ||
+				((position->castling_rights & BLACK_CASTLE_KINGSIDE) && from == e8 && to == g8) ||
+				((position->castling_rights & BLACK_CASTLE_QUEENSIDE) && from == e8 && to == c8)) {
 				move |= CASTLING;
 			}
-			if (position.en_passant_square && PositionGetPiece(&position, from) == PAWN && to == position.en_passant_square) {
+			if (position->en_passant_square && PositionGetPiece(&position, from) == PAWN && to == position->en_passant_square) {
 				move |= EN_PASSANT;
 			}
 		}
 
-		PositionMakeMove(&position, move);
+		PositionMakeMove(position, move);
 		moves++;
 		if (it[4] == '\0') {
 			break;
@@ -173,18 +170,6 @@ void ReadMoves(char* data) {
 	}
 	//DebugOutputBB(position.blockers_for_king[WHITE]);
 	//DebugOutputBB(position.blockers_for_king[BLACK]);
-	
-	int depth = 6;
-	//if (moves <= 7) {
-	//	depth -= 1;
-	//}
-	DebugOutputPosition(&position);
-	
-	
-	//MoveEntry head = NegaMax(&position, depth, position.turn == WHITE ? 1 : 0, -INF, INF, 2);
-	MoveEntry head = IterativeDeepSearch(&position, depth, position.turn == WHITE ? 1 : 0);
-	printf("Best move has eval: %d\n", head.eval);
-	BestMoveOutput(head.move);
 }
 
 inline char debug_lsb(U64 bb) {
@@ -200,6 +185,21 @@ void debug() {
 	return;
 }
 
+
+void go(Position *position) {
+	int depth = 6;
+	//if (moves <= 7) {
+	//	depth -= 1;
+	//}
+	DebugOutputPosition(position);
+
+
+	//MoveEntry head = NegaMax(&position, depth, position.turn == WHITE ? 1 : 0, -INF, INF, 2);
+	MoveEntry head = IterativeDeepSearch(position, depth, position->turn == WHITE ? 1 : 0);
+	printf("Best move has eval: %d\n", head.eval);
+	BestMoveOutput(head.move);
+}
+
 int main() {
 	
 	char input[1024];
@@ -209,6 +209,8 @@ int main() {
 	ZHashInit();
 	PositionSystemInit();
 	InitTranspositionTable();
+
+	Position position;
 
 	while (true) {
 		if (fgets(input, sizeof(input), stdin) == NULL) {
@@ -232,24 +234,36 @@ int main() {
 			it += 9;
 			if (strncmp(it, "startpos", 8) == 0) {
 				it += 9;
-				if (strncmp(it, "moves", 5) == 0) {
-					it += 6;
-				}
-				ReadMoves(it);
-				//else {
-					//BoardInitStartPosition(gl_board);
-					//bot_color = PIECE_WHITE;
-				//}
-					//FindBestMove(gl_board, bot_color, 10);
-					//BestMoveOutput(best);
-					//BoardOutputDebug(gl_board);
-				//SearchNode best = minimax(gl_board, 8, bot_color, -INF, INF);
-				//OutputMove(best.move);
-				//printf("Eval: %d\n", best.eval);
-				fflush(stdout);
+				PositionLoadFen(&position, startpos_fen);
 			}
-		}
-		else if (strncmp(it, "debug", word.len) == 0) {
+			else if (strncmp(it, "fen", 3) == 0) {
+				it += 4;
+				PositionLoadFen(&position, it);
+				while (*it != 'm' && *it != '\n' && *it != '\0') {
+					it++;
+				}
+			}
+			else {
+				//continue;
+			} if (strncmp(it, "moves", 5) == 0) {
+				it += 6;
+				ReadMoves(&position, it);
+			}
+			//else {
+				//BoardInitStartPosition(gl_board);
+				//bot_color = PIECE_WHITE;
+			//}
+				//FindBestMove(gl_board, bot_color, 10);
+				//BestMoveOutput(best);
+				//BoardOutputDebug(gl_board);
+			//SearchNode best = minimax(gl_board, 8, bot_color, -INF, INF);
+			//OutputMove(best.move);
+			//printf("Eval: %d\n", best.eval);
+			go(&position);
+			fflush(stdout);
+		} else if (strncmp(it, "go", 2) == 0) {
+			//go(&position);
+		} else if (strncmp(it, "debug", word.len) == 0) {
 			debug();
 			fflush(stdout);
 		}
@@ -263,7 +277,6 @@ int main() {
 				ind++;
 			}
 			Position pos;
-			char startpos_fen[] = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 			char pos2_fen[] = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
 			char pos3_fen[] = "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - -";
 			char pos4_fen[] = "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1";

@@ -136,6 +136,7 @@ Moves PositionGenerateMoves(Position* position, Color turn);
 void PositionRemoveIllegalMoves(Position* position, Moves* moves);
 int PositionIsCheck(Position* position, Color turn);
 void PositionMakeMove(Position* pos, U16 move);
+void PositionUnmakeMove(Position* pos, U16 move);
 
 
 void DebugOutputPosition(Position *pos);
@@ -170,6 +171,8 @@ extern char num_squares_to_edge[64][8];
 extern char knight_control_map[64];
 extern U64 BetweenBB[64][64];
 extern U64 piece_attacks[7][64];
+
+extern const char startpos_fen[];
 //extern char bishop_control_map[64];
 //extern char queen_control_map[64];
 

@@ -750,6 +750,8 @@ fin:
 
 	pos->is_check = PositionIsCheck(pos, pos->turn);
 	pos->hash = ZHash(pos);
+
+
 }
 
 

@@ -14,7 +14,12 @@ typedef struct {
 
 
 void InitTranspositionTable();
-MoveEntry NegaMax(Position* position, U16 depth, int maximizing_player, int alpha, int beta, int extensions_left);
+void SetHashEntry(U64 hash, MoveEntry mv);
+MoveEntry GetHashEntry(U64 hash);
+int SeenBefore(U64 hash);
+
+
+MoveEntry NegaMax(Position* position, U16 depth, int maximizing_player, int alpha, int beta, int extensions_left, U16 best_move);
 MoveEntry IterativeDeepSearch(Position* position, U16 target_depth, int maximizing_player);
 
 const extern int max_depth;
