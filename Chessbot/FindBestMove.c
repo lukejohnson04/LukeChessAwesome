@@ -13,13 +13,13 @@ const int max_depth = 6;
 
 // hash table
 static struct {
-	// two million positions - 160 mb
 	MoveEntry positions[TT_TABLE_SIZE];
 } tt;
 
 
 void InitTranspositionTable() {
 	memset(tt.positions, 0ULL, sizeof(MoveEntry) * TT_TABLE_SIZE);
+	printf("Transposition table size: %jd MB\n", (TT_TABLE_SIZE * sizeof(MoveEntry)) / 1000000);
 }
 
 
@@ -54,11 +54,10 @@ static inline int me_compare_minimize(const void* a, const void* b) {
 
 
 
-
 MoveEntry IterativeDeepSearch(Position* position, U16 target_depth, int maximizing_player) {
 	int alpha = -INF;
 	int beta = INF;
-	MoveEntry best = { 0ULL, 0, -INF, 0, 0 };
+	MoveEntry best = { position->hash, 0, -INF, 0, 0 };
 	U16 depth;
 	target_depth = 6;
 	for (depth = 1; depth <= target_depth; depth++) {
@@ -69,19 +68,65 @@ MoveEntry IterativeDeepSearch(Position* position, U16 target_depth, int maximizi
 }
 
 
+void OrderMoves(Moves* moves, Position *position, U16 best_move) {
+	int evals[218] = { 0 };
+	int start_ind = 0;
+	if (best_move && moves->count > 1) {
+		U16 temp = moves->moves[0];
+		moves->moves[0] = best_move;
+		AddMove(moves, temp);
+		start_ind = 1;
+	}
+	for (int i = start_ind; i < moves->count; i++) {
+		U16 move = moves->moves[i];
+		if (move == best_move || !IsMoveLegal(position, move)) {
+			RemoveMove(moves, i);
+			i--;
+			continue;
+		}
+	
+		int eval = 0;
+
+		// all this code is adding heuristics to never-before-searched nodes
+		if (position->last_move != 0 && to_sqr(move) == to_sqr(position->last_move)) {
+			// recaptures
+			eval += 4000;
+		}
+		else if (position->colorBB[!position->turn] & square_bb(to_sqr(move))) {
+			// captures
+			eval += 3500;
+		}
+		// checks
+		// note: this doesn't ACTUALLY check for if it gives check or not. it literally only checks for direct attacks
+		PieceType pt = PositionGetPiece(position, from_sqr(move));
+		int gives_check = does_piece_attack_square(position, pt, to_sqr(move), position->king_squares[!position->turn]);
+		if (gives_check) {
+			eval += 3000;
+		}
+
+		evals[i] = eval;
+		int iter = i;
+		while (iter > 1 && evals[iter] > evals[iter-1]) {
+			evals[iter] = evals[iter - 1];
+			evals[iter - 1] = eval;
+			moves->moves[iter] = moves->moves[iter - 1];
+			moves->moves[iter - 1] = move;
+		}
+	}
+}
 
 
 MoveEntry NegaMax(Position* position, U16 depth, int maximizing_player, int alpha, int beta, int extensions_left) {
 	MoveEntry res = { position->hash, 0, 0, depth, position->last_move };
 	MoveEntry prev = GetHashEntry(position->hash);
-	U16 bestmove = 0;
+	U16 best_move = 0;
 	int seen = SeenBefore(position->hash);
 	if (seen) {
-		if (prev.searched == 2 || (prev.searched && prev.depth >= depth)) {
+		if (prev.depth > depth || prev.searched == 2 || (prev.searched && prev.depth >= depth)) {
 			return prev;
 		}
 		if (prev.searched) {
-			bestmove = prev.move;
+			best_move = prev.move;
 		}
 	}
 
@@ -90,52 +135,10 @@ MoveEntry NegaMax(Position* position, U16 depth, int maximizing_player, int alph
 	// On top of that I'm also doing all these checks and then resorting the entire array every time.
 	// It would be much better to hash an array or pointer or something
 	Moves moves = PositionGenerateMoves(position, maximizing_player ? WHITE : BLACK);
-	
-	MoveEntry children[218] = { 0 };
-	int legal_moves = 0;
-	// sort moves based on how likely they are to be best
-	{
-		for (int i = 0; i < moves.count; i++) {
-			U16 move = moves.moves[i];
-			if (!IsMoveLegal(position, move)) {
-				continue;
-			}
-			MoveEntry n_entry = { 0ULL, 0, 0, 0, move };
-			if (move == bestmove) {
-				n_entry.eval = INF;
-				goto sort_move;
-			}
-			// all this code is adding heuristics to never-before-searched nodes
-			if (position->last_move != 0 && to_sqr(move) == to_sqr(position->last_move)) {
-				// recaptures
-				n_entry.eval += 4000;
-			} else if (position->colorBB[!position->turn] & square_bb(to_sqr(move))) {
-				// captures
-				n_entry.eval += 3500;
-			}
-			// checks
-			// note: this doesn't ACTUALLY check for if it gives check or not. it literally only checks for direct attacks
-			PieceType pt = PositionGetPiece(position, from_sqr(move));
-			int gives_check = does_piece_attack_square(position, pt, to_sqr(move), position->king_squares[!position->turn]);
-			if (gives_check) {
-				n_entry.eval += 3000;
-			}
-		sort_move:
-			children[legal_moves] = n_entry;
-			legal_moves++;
+	//PositionRemoveIllegalMoves()
+	OrderMoves(&moves, position, best_move);
 
-			int iter = legal_moves - 1;
-			while (iter > 0 && children[iter].eval > children[iter-1].eval) {
-				// swap with left node until its smaller or reaches end
-				MoveEntry temp = children[iter];
-				children[iter] = children[iter - 1];
-				children[iter - 1] = temp;
-				iter--;
-			}
-		}
-	}
-
-	if (legal_moves == 0) {
+	if (moves.count == 0) {
 		if (position->is_check) {
 			res.eval = -INF + 100 - depth;
 		}
@@ -151,13 +154,12 @@ MoveEntry NegaMax(Position* position, U16 depth, int maximizing_player, int alph
 		SetHashEntry(position->hash, res);
 		return res;
 	}
-	res = children[0];
+	res.move = moves.moves[0];
 
 
 	int max_eval = -INF;
-	for (int ind = 0; ind < legal_moves; ind++) {
-		MoveEntry *node = &children[ind];
-		U16 move = node->move;
+	for (int ind = 0; ind < moves.count; ind++) {
+		U16 move = moves.moves[ind];
 		Position copy = *position;
 		PositionMakeMove(&copy, move);
 		
@@ -175,17 +177,18 @@ MoveEntry NegaMax(Position* position, U16 depth, int maximizing_player, int alph
 		//} else {
 		
 		MoveEntry temp_entry = { copy.hash, 0, 0, 0, move };
+
 		SetHashEntry(copy.hash, temp_entry);
-		*node = NegaMax(&copy, depth - 1, !maximizing_player, -beta, -alpha, extensions_left);
-		node->eval *= -1;
+		MoveEntry node = NegaMax(&copy, depth - 1, !maximizing_player, -beta, -alpha, extensions_left);
+		node.eval *= -1;
 		//printf("New best move: %d to %d\tEval: %d\n", from_sqr(move), to_sqr(move), res.eval);
-		if (node->eval > max_eval) {
-			max_eval = node->eval;
+		if (node.eval > max_eval) {
+			max_eval = node.eval;
 			res.eval = max_eval;
 			res.move = move;
 		}
 		
-		alpha = MAX(alpha, node->eval);
+		alpha = MAX(alpha, node.eval);
 		if (alpha >= beta) {
 			break;
 		}

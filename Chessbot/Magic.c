@@ -313,6 +313,7 @@ U64 gen_magic_number() {
 // Bishop and Rook for every single square
 U64 find_magic_number(U16 square, int relevant_bits, PieceType pt) {
 	// Every possible subset
+	// PS: NONE OF THIS MEMORY EVER GETS FREED LMAO
 	U64 *occupancies		= malloc(sizeof(U64) * 4096);
 	U64 *attacks			= malloc(sizeof(U64) * 4096);
 	U64 *used_attacks		= malloc(sizeof(U64) * 4096);
