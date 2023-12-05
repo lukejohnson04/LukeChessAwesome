@@ -65,20 +65,6 @@ U64 ZHash(Position* pos) {
 	return hash;
 }
 
-U64 ZHashApplyMove(Position *pos, U64 hash, U16 move) {
-	// xor with the piece thats moving
-	PieceType pt = PositionGetPiece(pos, from_sqr(move));
-	hash ^= random_pieces[(pt - 1) + (pos->turn*6)][from_sqr(move)];
-	hash ^= random_pieces[(pt - 1) + (pos->turn*6)][to_sqr(move)];
-	// xor the piece that gets captured
-	PieceType capture_type = PositionGetPiece(pos, to_sqr(move));
-	if (capture_type) {
-		hash ^= random_pieces[(capture_type - 1) + (!(pos->turn) * 6)][to_sqr(move)];
-	}
-	U16 special = get_special_type(move);
-}
-
-
 U64 ZHashGetRand(PieceType pt, Color color, U16 sqr) {
 	if (pt == ANY) {
 		printf("CRITICAL ERROR!!!!!");

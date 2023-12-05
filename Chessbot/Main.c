@@ -57,34 +57,7 @@ char file_char(U16 sqr) {
 	return res;
 }
 
-
-// Steps to find best move
-// 1. Calculate legal moves in position. Get evaluation of each of these
-// and pick the top 3 moves with the best evaluation after 1 move.
-// 2. For these 3 moves, find the best move for the opponent.
-
-/*
-int Evaluate(int depth) {
-	int blackMaterial = 0;
-	int whiteMaterial = 0;
-	for (int i = 0; i < 8; i++) {
-		for (int n = 0; n < 8; n++) {
-			if (board[i][n] == 'k' || board[i][n] == 'K' || board[i][n] == '.') {
-				continue;
-			}
-			int p = getPiece(board[i][n]);
-			int val = PieceGetValue(p);
-			if (board[i][n] >= 'a') {
-				blackMaterial += val;
-			}
-			else {
-				whiteMaterial += val;
-			}
-		}
-	}
-	return whiteMaterial - blackMaterial;
-}
-*/
+Position position;
 
 
 void BestMoveOutput(U16 best_move) {
@@ -116,7 +89,7 @@ void BestMoveOutput(U16 best_move) {
 }
 
 
-void ReadMoves(Position * position, char* data) {
+void ReadMoves(char* data) {
 	char* it = data;
 
 	int moves = 0;
@@ -150,18 +123,18 @@ void ReadMoves(Position * position, char* data) {
 			move |= PROMOTION;
 			it++;
 		} else {
-			if (((position->castling_rights & WHITE_CASTLE_KINGSIDE) && from == e1 && to == g1) ||
-				((position->castling_rights & WHITE_CASTLE_QUEENSIDE) && from == e1 && to == c1) ||
-				((position->castling_rights & BLACK_CASTLE_KINGSIDE) && from == e8 && to == g8) ||
-				((position->castling_rights & BLACK_CASTLE_QUEENSIDE) && from == e8 && to == c8)) {
+			if (((position.castling_rights & WHITE_CASTLE_KINGSIDE) && from == e1 && to == g1) ||
+				((position.castling_rights & WHITE_CASTLE_QUEENSIDE) && from == e1 && to == c1) ||
+				((position.castling_rights & BLACK_CASTLE_KINGSIDE) && from == e8 && to == g8) ||
+				((position.castling_rights & BLACK_CASTLE_QUEENSIDE) && from == e8 && to == c8)) {
 				move |= CASTLING;
 			}
-			if (position->en_passant_square && PositionGetPiece(&position, from) == PAWN && to == position->en_passant_square) {
+			if (position.en_passant_square && PositionGetPiece(&position, from) == PAWN && to == position.en_passant_square) {
 				move |= EN_PASSANT;
 			}
 		}
 
-		PositionMakeMove(position, move);
+		PositionMakeMove(&position, move);
 		moves++;
 		if (it[4] == '\0') {
 			break;
@@ -182,20 +155,27 @@ inline char debug_lsb(U64 bb) {
 }
 
 void debug() {
+	PositionInitStartPos(&position);
+	PositionMakeMove(&position, CreateMove(d2, d4));
+	PositionMakeMove(&position, CreateMove(g8, f6));
+	PositionMakeMove(&position, CreateMove(e1, d2));
+	PositionMakeMove(&position, CreateMove(f6, e4));
+
+	DebugOutputPosition(&position);
+	Moves moves = PositionGenerateMoves(&position, position.turn);
+	DebugMoves(moves);
 	return;
 }
 
 
-void go(Position *position) {
-	int depth = 6;
+void go() {
+	U16 depth = 6;
 	//if (moves <= 7) {
 	//	depth -= 1;
 	//}
-	DebugOutputPosition(position);
-
-
+	DebugOutputPosition(&position);
 	//MoveEntry head = NegaMax(&position, depth, position.turn == WHITE ? 1 : 0, -INF, INF, 2);
-	MoveEntry head = IterativeDeepSearch(position, depth, position->turn == WHITE ? 1 : 0);
+	MoveEntry head = IterativeDeepSearch(&position, depth, position.turn == WHITE ? 1 : 0);
 	printf("Best move has eval: %d\n", head.eval);
 	BestMoveOutput(head.move);
 }
@@ -208,9 +188,6 @@ int main() {
 	MagicInit();
 	ZHashInit();
 	PositionSystemInit();
-	InitTranspositionTable();
-
-	Position position;
 
 	while (true) {
 		if (fgets(input, sizeof(input), stdin) == NULL) {
@@ -247,7 +224,7 @@ int main() {
 				//continue;
 			} if (strncmp(it, "moves", 5) == 0) {
 				it += 6;
-				ReadMoves(&position, it);
+				ReadMoves(it);
 			}
 			//else {
 				//BoardInitStartPosition(gl_board);
@@ -276,34 +253,34 @@ int main() {
 				depth += it[ind] - '0';
 				ind++;
 			}
-			Position pos;
-			char pos2_fen[] = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
-			char pos3_fen[] = "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - -";
-			char pos4_fen[] = "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1";
-			char pos5_fen[] = "rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8";
-			char pos6_fen[] = "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10";
-			
-			PositionLoadFen(&pos, startpos_fen);
+
+			const char pos2_fen[] = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
+			const char pos3_fen[] = "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - -";
+			const char pos4_fen[] = "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1";
+			const char pos5_fen[] = "rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8";
+			const char pos6_fen[] = "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10";
+			const char pos7_fen[] = "r3k2r/pbppqpb1/1pn3p1/7p/1N2pPn1/1PP4N/PB1P2PP/2QRKR2 b kq f3 0 1";
+#ifdef _DEBUG
+#endif
+			PositionLoadFen(&position, startpos_fen);
 			
 			int divide = 0;
 			if (divide) {
-				Moves moves = PositionGenerateMoves(&pos, pos.turn);
-				PositionRemoveIllegalMoves(&pos, &moves);
-				
 				U64 total = 0ULL;
+				Moves moves = PositionGenerateMoves(&position, position.turn);
+				PositionRemoveIllegalMoves(&position, &moves);
 				for (int i = 0; i < moves.count; i++) {
-					Position cp;
-					memcpy(&cp, &pos, sizeof(Position));
 					U16 move = moves.moves[i];
-					PositionMakeMove(&cp, move);
+					PositionMakeMove(&position, move);
 
-					U64 cnt = Perft(&cp, depth - 1, 0);
+					U64 cnt = Perft(&position, depth - 1, 0);
+					PositionUnmakeMove(&position);
 					total += cnt;
 					printf("%c%d%c%d: %jd\n", file_char(from_sqr(move)), -(from_sqr(move)/8)+8, file_char(to_sqr(move)), -(to_sqr(move) / 8) + 8, cnt);
 				}
 				printf("\nNodes searched: %jd\n", total);
 			} else {
-				Perft(&pos, depth, 1);
+				Perft(&position, depth, 1);
 			}
 		}
 	}

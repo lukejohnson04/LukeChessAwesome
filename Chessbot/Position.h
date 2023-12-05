@@ -40,15 +40,7 @@
 #define WHITE_CASTLED 1
 #define BLACK_CASTLED 2
 
-
-struct PositionState {
-	char captured_piece;
-	struct PositionState* prev;
-};
-
-typedef struct PositionState PositionState;
-
-
+// Enums used in indexing arrays
 typedef enum {
 	ANY,
 	PAWN,
@@ -66,10 +58,32 @@ typedef enum {
 } Color;
 
 
+inline U16 CreateMove(U16 from, U16 to) {
+	return (to << 6) | from;
+}
+
+inline U16 to_sqr(U16 move) {
+	return (move >> 6) & 0x3F;
+}
+
+inline U16 from_sqr(U16 move) {
+	return move & 0x3F;
+}
+
+inline U16 get_promotion_type(U16 move) {
+	return move & 0x3000;
+}
+
+inline U16 get_special_type(U16 move) {
+	return move & 0xC000;
+}
+
+
 typedef struct {
 	U16 moves[218];
 	int count;
 } Moves;
+
 
 
 inline void AddMove(Moves* moves, U16 move) {
@@ -87,6 +101,27 @@ inline void SwapMove(Moves* moves, int index1, int index2) {
 }
 
 void DebugMoves(Moves moves);
+
+
+
+
+// Board state linked list
+typedef struct {
+	int captured;
+	U16 last_move;
+	PieceType captured_piece;
+	int castling_rights;
+	int is_check;
+
+	U64 blockers_for_king[2];
+	
+	U16 king_squares[2];
+	U16 en_passant_square;
+
+	U64 attacks[2];
+	int castled;
+} PositionState;
+
 
 
 typedef struct {
@@ -110,6 +145,9 @@ typedef struct {
 
 	U16 halfmove_clock;
 	U16 fullmove_counter;
+
+	PositionState states[256];
+	PositionState* st;
 } Position;
 
 
@@ -136,7 +174,7 @@ Moves PositionGenerateMoves(Position* position, Color turn);
 void PositionRemoveIllegalMoves(Position* position, Moves* moves);
 int PositionIsCheck(Position* position, Color turn);
 void PositionMakeMove(Position* pos, U16 move);
-void PositionUnmakeMove(Position* pos, U16 move);
+void PositionUnmakeMove(Position* pos);
 
 
 void DebugOutputPosition(Position *pos);
@@ -146,6 +184,10 @@ int IsMoveLegal(Position* position, U16 move);
 
 inline PieceType PositionGetPiece(Position* position, U16 square) {
 	return position->board[square] & 7;
+}
+
+inline PieceType PositionGetColor(Position* position, U16 square) {
+	return position->board[square] >> 4;
 }
 
 
@@ -163,7 +205,7 @@ inline U64 GenKingAttacksBB(U64 king_bb) {
 
 
 
-void RecalculateBlockers(Position* pos, Color color);
+U64 CalculateBlockers(Position* pos, Color color);
 
 int aligned(U16 sq1, U16 sq2);
 
@@ -177,14 +219,6 @@ extern const char startpos_fen[];
 //extern char queen_control_map[64];
 
 extern U64 precomputed_knight_moves[64];
-
-
-U16 CreateMove(U16 from, U16 to);
-
-U16 to_sqr(U16 move);
-U16 from_sqr(U16 move);
-U16 get_special_type(U16 move);
-U16 get_promotion_type(U16 move);
 
 
 

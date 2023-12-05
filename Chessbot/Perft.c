@@ -5,7 +5,6 @@ static U64 helper(Position* pos, int depth, U64 *captures, U64 *en_passant, U64 
 	U64 nodes = 0ULL;
 	Moves moves = PositionGenerateMoves(pos, pos->turn);
 	if (depth == 0) {
-		PositionRemoveIllegalMoves(pos, &moves);
 		if (moves.count == 0) {
 			if (pos->is_check) {
 				(*checkmates)++;
@@ -22,12 +21,13 @@ static U64 helper(Position* pos, int depth, U64 *captures, U64 *en_passant, U64 
 		U16 special = get_special_type(pos->last_move);
 		if (special == EN_PASSANT) {
 			(*en_passant)++;
+		} if (pos->st->captured) {
 			(*captures)++;
 		}
-		else if (special == CASTLING) {
+		if (special == CASTLING) {
 			(*castles)++;
 		}
-		else if (special == PROMOTION) {
+		if (special == PROMOTION) {
 			(*promotions)++;
 		}
 		return 1ULL;
@@ -35,21 +35,15 @@ static U64 helper(Position* pos, int depth, U64 *captures, U64 *en_passant, U64 
 
 	for (int i = 0; i < moves.count; i++) {
 		U16 move = moves.moves[i];
-		if (!IsMoveLegal(pos, move)) {
-			continue;
-		}
-		Position copy;
-		memcpy(&copy, pos, sizeof(Position));
 		// only count special params on leaf nodes
 
-		PositionMakeMove(&copy, move);
-		copy.last_move = move;
-		if (depth == 1) {
-			if (pos->pieceBB[ANY] & square_bb(to_sqr(move))) {
-				(*captures)++;
-			}
+		int is_check = pos->is_check;
+		PositionMakeMove(pos, move);
+		if (pos->is_check != is_check) {
+			//DebugOutputPosition(pos);
 		}
-		nodes += helper(&copy, depth - 1, captures, en_passant, castles, promotions, checks, double_checks, checkmates, stalemates);
+		nodes += helper(pos, depth - 1, captures, en_passant, castles, promotions, checks, double_checks, checkmates, stalemates);
+		PositionUnmakeMove(pos);
 	}
 	return nodes;
 }

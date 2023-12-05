@@ -137,11 +137,7 @@ static int CountEval(Position* position, Color turn, int* major_count, int* mino
 		// open or semi open files
 		blocking_pieces &= (FileABB << (square % 8));
 		blocking_pieces &= turn == WHITE ? ~(Rank1BB) : ~(Rank7BB);
-		int cnt = 0;
-		while (blocking_pieces) {
-			pop_lsb_discard(&blocking_pieces);
-			cnt++;
-		}
+		int cnt = pop_count(blocking_pieces);
 		if (cnt == 1) {
 			eval += 150;
 		} else if (cnt == 0) {
