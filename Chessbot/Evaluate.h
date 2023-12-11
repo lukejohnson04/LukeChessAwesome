@@ -2,10 +2,20 @@
 
 #include "Position.h"
 #define MAX(a,b) (((a)>(b))?(a):(b))
+#define MIN(a,b) (((a)<(b))?(a):(b))
+
+#define MAX_DEPTH 110
+
 
 #define INF 9999999
+#define INF_FLOOR (9999999 - MAX_DEPTH)
 
+#define OPENING 0
+#define MIDDLEGAME 1
+#define ENDGAME 2
+
+
+int get_piece_value(PieceType pt);
 void EvalSystemInit();
 int FlatEvaluate(Position *pos);
-
-int positions_calculated;
+int GetGamestate(Position *pos);

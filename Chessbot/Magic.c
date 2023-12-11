@@ -7,6 +7,8 @@
 
 
 
+U64 piece_attacks[7][64];
+
 U64 bishop_pseudo_attacks[64];
 U64 rook_pseudo_attacks[64];
 
@@ -277,7 +279,7 @@ U64 set_occupancy(int perm_num, int relevant_bits, U64 attack_mask) {
 
 // 1804289383 - number used for all magic generations
 // 1277857512 - zoborist hash number
-static uint32_t state = 1277857512;
+static uint32_t state = 1804289383;
 
 // generates a random 32-bit number
 uint32_t gen_random_u32_number() {

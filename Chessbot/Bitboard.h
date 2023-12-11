@@ -1,11 +1,12 @@
 #pragma once
 #include <stdint.h>
 #include <stdio.h>
+#include "Types.h"
+#if _WIN32 || _WIN64
+#include <intrin.h>
+#endif
 
-#define U64 unsigned long long
-#define U16 uint16_t
-
-#define FileABB (U64)0x0101010101010101ULL
+#define FileABB ((U64)0x0101010101010101ULL)
 #define FileBBB (FileABB << 1)
 #define FileCBB (FileABB << 2)
 #define FileDBB (FileABB << 3)
@@ -14,7 +15,7 @@
 #define FileGBB (FileABB << 6)
 #define FileHBB (FileABB << 7)
 
-#define Rank8BB (U64)0xFF
+#define Rank8BB ((U64)0xFF)
 #define Rank7BB (Rank8BB << (1*8))
 #define Rank6BB (Rank8BB << (2*8))
 #define Rank5BB (Rank8BB << (3*8))
@@ -25,6 +26,21 @@
 
 #define rankBB(num) (Rank8BB << (num*8))
 #define fileBB(num) (FileABB << (num))
+
+
+// not A file constant
+extern const U64 not_a_file;
+
+// not H file constant
+extern const U64 not_h_file;
+
+// not HG file constant
+extern const U64 not_hg_file;
+
+// not AB file constant
+extern const U64 not_ab_file;
+
+
 
 
 
@@ -49,43 +65,66 @@ enum {
 #define more_than_one(bb) (bb & (bb - 1))
 
 
-inline U16 pop_count(U64 bb) {
-	U16 ans = 0;
-	while (bb) {
-		ans++;
-		bb &= bb - 1;
-	}
-	return ans;
+static inline U16 pop_count(U64 bb) {
+	// U16 ans = 0;
+	// while (bb) {
+	// 	ans++;
+	// 	bb &= bb - 1;
+	// }
+	return __builtin_popcountll(bb);
 }
 
-
-inline U16 lsb(U64 bb) {
-	U16 idx = 0;
+static inline U16 lsb(U64 bb) {
+#if defined(__GNUC__)
+	return __builtin_ctzll(bb);
+#elif defined(_MSC_VER)
+	long unsigned idx = 0;
 	_BitScanForward64(&idx, bb);
 	return idx;
+#endif
 }
 
-
-inline void pop_lsb_discard(U64* bb) {
+static inline void pop_lsb_discard(U64* bb) {
 	*bb &= (*bb - 1);
 }
 
-inline U16 pop_lsb(U64* bb) {
-	U16 a = lsb(*bb);
-	*bb &= (*bb - 1);
+static inline U16 pop_lsb(U64* bb) {
+	const U16 a = lsb(*bb);
+	*bb &= *bb - 1;
 	return a;
 }
 
-
-
-inline void DebugOutputBB(U64 bb) {
+static inline void DebugOutputBB(U64 bb) {
 	printf("\n");
 	for (int i = 0; i < 8; i++) {
 		for (int n = 0; n < 8; n++) {
-			printf("%jd", 1 & (bb >> (i * 8 + n)));
+			printf("%lld", 1 & (bb >> (i * 8 + n)));
 		}
 		printf("\n");
 	}
 	printf("\n");
 }
 
+
+// fills and spawns
+static inline U64 fill_south(U64 bb) {
+	bb |= (bb << 8);
+	bb |= (bb << 16);
+	bb |= (bb << 32);
+	return bb;
+}
+
+static inline U64 fill_north(U64 bb) {
+	bb |= (bb >> 8);
+	bb |= (bb >> 16);
+	bb |= (bb >> 32);
+	return bb;
+}
+
+static inline U64 span_front_north(U64 bb) {
+	return (fill_north(bb) >> 8);
+}
+
+static inline U64 span_front_south(U64 bb) {
+	return (fill_south(bb) << 8);
+}

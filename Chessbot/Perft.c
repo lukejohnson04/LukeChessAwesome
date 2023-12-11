@@ -1,48 +1,60 @@
 #include "Perft.h"
 #include "Position.h"
 
-static U64 helper(Position* pos, int depth, U64 *captures, U64 *en_passant, U64 *castles, U64 *promotions, U64 *checks, U64 *double_checks, U64 *checkmates, U64 *stalemates) {
+#define debug
+
+static U64 captures = 0ULL;
+static U64 en_passant = 0ULL;
+static U64 castles = 0ULL;
+static U64 promotions = 0ULL;
+static U64 checks = 0ULL;
+static U64 double_checks = 0ULL;
+static U64 checkmates = 0ULL;
+static U64 stalemates = 0ULL;
+
+
+static U64 helper(Position* pos, int depth) {
 	U64 nodes = 0ULL;
 	Moves moves = PositionGenerateMoves(pos, pos->turn);
+#ifdef debug
 	if (depth == 0) {
 		if (moves.count == 0) {
-			if (pos->is_check) {
-				(*checkmates)++;
+			if (pos->st->is_check) {
+				checkmates++;
 			} else {
-				(*stalemates)++;
+				stalemates++;
 			}
 		}
-		if (pos->is_check) {
-			(*checks)++;
-			if (pos->is_check == 2) {
-				(*double_checks)++;
+		if (pos->st->is_check) {
+			checks++;
+			if (pos->st->is_check == 2) {
+				double_checks++;
 			}
 		}
-		U16 special = get_special_type(pos->last_move);
+		U16 special = get_special_type(pos->st->last_move);
 		if (special == EN_PASSANT) {
-			(*en_passant)++;
+			en_passant++;
 		} if (pos->st->captured) {
-			(*captures)++;
+			captures++;
 		}
 		if (special == CASTLING) {
-			(*castles)++;
+			castles++;
 		}
 		if (special == PROMOTION) {
-			(*promotions)++;
+			promotions++;
 		}
 		return 1ULL;
+#else
+	if (depth == 1) {
+		return moves.count;
+#endif
 	}
 
 	for (int i = 0; i < moves.count; i++) {
 		U16 move = moves.moves[i];
 		// only count special params on leaf nodes
-
-		int is_check = pos->is_check;
 		PositionMakeMove(pos, move);
-		if (pos->is_check != is_check) {
-			//DebugOutputPosition(pos);
-		}
-		nodes += helper(pos, depth - 1, captures, en_passant, castles, promotions, checks, double_checks, checkmates, stalemates);
+		nodes += helper(pos, depth - 1);
 		PositionUnmakeMove(pos);
 	}
 	return nodes;
@@ -50,26 +62,27 @@ static U64 helper(Position* pos, int depth, U64 *captures, U64 *en_passant, U64 
 
 
 U64 Perft(Position *pos, int depth, int output) {
-	U64 captures = 0ULL;
-	U64 en_passant = 0ULL;
-	U64 castles = 0ULL;
-	U64 promotions = 0ULL;
-	U64 checks = 0ULL;
-	U64 double_checks = 0ULL;
-	U64 checkmates = 0ULL;
-	U64 stalemates = 0ULL;
-	U64 total = helper(pos, depth, &captures, &en_passant, &castles, &promotions, &checks, &double_checks, &checkmates, &stalemates);
+	captures = 0ULL;
+	en_passant = 0ULL;
+	castles = 0ULL;
+	promotions = 0ULL;
+	checks = 0ULL;
+	double_checks = 0ULL;
+	checkmates = 0ULL;
+	stalemates = 0ULL;
+
+	U64 total = helper(pos, depth);
 
 	if (output) {
-		printf("Captures:		%jd\n", captures);
-		printf("Castles:		%jd\n", castles);
-		printf("Promotions:		%jd\n", promotions);
-		printf("En passant:		%jd\n", en_passant);
-		printf("Checks:			%jd\n", checks);
-		printf("Double checks:		%jd\n", double_checks);
-		printf("Checkmates:		%jd\n", checkmates);
-		printf("Stalemates:		%jd\n", stalemates);
-		printf("Total:			%jd\n\n", total);
+		printf("Captures:			%lld\n", captures);
+		printf("Castles:			%lld\n", castles);
+		printf("Promotions:			%lld\n", promotions);
+		printf("En passant:			%lld\n", en_passant);
+		printf("Checks:				%lld\n", checks);
+		printf("Double checks:			%lld\n", double_checks);
+		printf("Checkmates:			%lld\n", checkmates);
+		printf("Stalemates:			%lld\n", stalemates);
+		printf("Total:					%lld\n\n", total);
 	}
 	return total;
 }

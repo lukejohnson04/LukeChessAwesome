@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <inttypes.h>
 #include <time.h>
+#include <ctype.h>
 
 #include "Evaluate.h"
 #include "c_array.h"
@@ -13,6 +14,7 @@
 #include "Perft.h"
 #include "Magic.h"
 #include "Zoborist.h"
+#include "Transposition.h"
 
 #define BYTE_TO_BINARY_PATTERN "%c%c%c%c%c%c%c%c"
 #define BYTE_TO_BINARY(byte)  \
@@ -57,8 +59,6 @@ char file_char(U16 sqr) {
 	return res;
 }
 
-Position position;
-
 
 void BestMoveOutput(U16 best_move) {
 	U16 from = from_sqr(best_move);
@@ -89,7 +89,7 @@ void BestMoveOutput(U16 best_move) {
 }
 
 
-void ReadMoves(char* data) {
+void ReadMoves(Position *position, char* data) {
 	char* it = data;
 
 	int moves = 0;
@@ -123,18 +123,18 @@ void ReadMoves(char* data) {
 			move |= PROMOTION;
 			it++;
 		} else {
-			if (((position.castling_rights & WHITE_CASTLE_KINGSIDE) && from == e1 && to == g1) ||
-				((position.castling_rights & WHITE_CASTLE_QUEENSIDE) && from == e1 && to == c1) ||
-				((position.castling_rights & BLACK_CASTLE_KINGSIDE) && from == e8 && to == g8) ||
-				((position.castling_rights & BLACK_CASTLE_QUEENSIDE) && from == e8 && to == c8)) {
+			if (((position->st->castling_rights & WHITE_CASTLE_KINGSIDE) && from == e1 && to == g1) ||
+				((position->st->castling_rights & WHITE_CASTLE_QUEENSIDE) && from == e1 && to == c1) ||
+				((position->st->castling_rights & BLACK_CASTLE_KINGSIDE) && from == e8 && to == g8) ||
+				((position->st->castling_rights & BLACK_CASTLE_QUEENSIDE) && from == e8 && to == c8)) {
 				move |= CASTLING;
 			}
-			if (position.en_passant_square && PositionGetPiece(&position, from) == PAWN && to == position.en_passant_square) {
+			if (position->st->en_passant_square && PositionGetPiece(position, from) == PAWN && to == position->st->en_passant_square) {
 				move |= EN_PASSANT;
 			}
 		}
 
-		PositionMakeMove(&position, move);
+		PositionMakeMove(position, move);
 		moves++;
 		if (it[4] == '\0') {
 			break;
@@ -154,30 +154,56 @@ inline char debug_lsb(U64 bb) {
 	return pos;
 }
 
-void debug() {
-	PositionInitStartPos(&position);
-	PositionMakeMove(&position, CreateMove(d2, d4));
-	PositionMakeMove(&position, CreateMove(g8, f6));
-	PositionMakeMove(&position, CreateMove(e1, d2));
-	PositionMakeMove(&position, CreateMove(f6, e4));
-
-	DebugOutputPosition(&position);
-	Moves moves = PositionGenerateMoves(&position, position.turn);
-	DebugMoves(moves);
-	return;
+void hash_test_move_sequence(Position *position, Moves moves) {
+	U64 start_hash = position->hash;
+	TT_Entry te = CreateTTEntry(position->hash, 0, 0, 0, ALL_NODE);
+	TT_SetEntry(te);
+	for (int i=0; i<moves.count; i++) {
+		PositionMakeMove(position, moves.moves[i]);
+		te = CreateTTEntry(position->hash, moves.moves[i], 0, 0, ALL_NODE);
+		TT_SetEntry(te);
+	}
+	for (int i=0; i<moves.count; i++) {
+		PositionUnmakeMove(position);
+		if (!TT_PositionSeenBefore(position->hash)) {
+			printf("Error! position not seen before after move %d\n", i);
+		}
+	}
+	U64 comp_hash = position->hash;
+	if (start_hash == comp_hash) {
+		printf("Success!\n");
+	} else {
+		printf("Error!\n");
+	}
 }
 
 
-void go() {
+void debug(Position *position) {
+	PositionInitStartPos(position);
+	PositionSwitchTurn(position);
+	Moves moves = PositionGenerateMoves(position, position->turn);
+	DebugMoves(moves);
+	PositionSwitchTurn(position);
+	moves = PositionGenerateMoves(position, position->turn);
+	DebugMoves(moves);
+}
+
+
+void go(Position *position) {
 	U16 depth = 6;
 	//if (moves <= 7) {
 	//	depth -= 1;
 	//}
-	DebugOutputPosition(&position);
+	DebugOutputPosition(position);
 	//MoveEntry head = NegaMax(&position, depth, position.turn == WHITE ? 1 : 0, -INF, INF, 2);
-	MoveEntry head = IterativeDeepSearch(&position, depth, position.turn == WHITE ? 1 : 0);
-	printf("Best move has eval: %d\n", head.eval);
+	SearchNode head = IterativeDeepSearch(position, depth);
+	printf("Best move has eval: %d\n", position->turn == WHITE ? head.eval : -head.eval);
 	BestMoveOutput(head.move);
+}
+
+void static_evaluate(Position *position) {
+	int eval = FlatEvaluate(position);
+	printf("Eval is: %d\n", position->turn == WHITE ? eval : -eval);
 }
 
 int main() {
@@ -188,6 +214,11 @@ int main() {
 	MagicInit();
 	ZHashInit();
 	PositionSystemInit();
+	TranspositionTableInit();
+	EvalSystemInit();
+	SearchSystemInit();
+
+	Position position;
 
 	while (true) {
 		if (fgets(input, sizeof(input), stdin) == NULL) {
@@ -218,13 +249,13 @@ int main() {
 				PositionLoadFen(&position, it);
 				while (*it != 'm' && *it != '\n' && *it != '\0') {
 					it++;
-				}
+				} 
 			}
 			else {
 				//continue;
 			} if (strncmp(it, "moves", 5) == 0) {
 				it += 6;
-				ReadMoves(it);
+				ReadMoves(&position, it);
 			}
 			//else {
 				//BoardInitStartPosition(gl_board);
@@ -241,8 +272,27 @@ int main() {
 		} else if (strncmp(it, "go", 2) == 0) {
 			//go(&position);
 		} else if (strncmp(it, "debug", word.len) == 0) {
-			debug();
+			debug(&position);
 			fflush(stdout);
+		} else if (strncmp(it, "eval", word.len) == 0) {
+			it += 5;
+			if (strncmp(it, "startpos", 8) == 0) {
+				it += 9;
+				PositionLoadFen(&position, startpos_fen);
+			} else if (strncmp(it, "fen", 3) == 0) {
+				it += 4;
+				PositionLoadFen(&position, it);
+				while (*it != 'm' && *it != '\n' && *it != '\0') {
+					it++;
+				} 
+			} else {
+				continue;
+			}
+			if (strncmp(it, "moves", 5) == 0) {
+				it += 6;
+				ReadMoves(&position, it);
+			}
+			static_evaluate(&position);
 		}
 		else if (strncmp(it, "perft", word.len) == 0) {
 			int depth = 0;
@@ -253,22 +303,39 @@ int main() {
 				depth += it[ind] - '0';
 				ind++;
 			}
+			int fen_num = 0;
+			if (it[ind] == ' ' && isdigit(it[ind+1])) {
+				fen_num = it[ind+1] - '0';
+				it+=2;
+			}
+			if (fen_num >= 6) {
+				printf("There aren't that many perft fen positions!\n");
+				continue;
+			}
 
 			const char pos2_fen[] = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
 			const char pos3_fen[] = "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - -";
 			const char pos4_fen[] = "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1";
 			const char pos5_fen[] = "rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8";
 			const char pos6_fen[] = "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10";
-			const char pos7_fen[] = "r3k2r/pbppqpb1/1pn3p1/7p/1N2pPn1/1PP4N/PB1P2PP/2QRKR2 b kq f3 0 1";
+			const char end_fen[] = "wow\0";
+			// idk why but fen 7 just completely bricks it. figure this out lol
+			//const char pos7_fen[] = "r3k2r/pbppqpb1/1pn3p1/7p/1N2pPn1/1PP4N/PB1P2PP/2QRKR2 b kq f3 0 1";
+
+			const char *fens[10] = {startpos_fen, pos2_fen, pos3_fen, pos4_fen, pos5_fen, pos6_fen, end_fen};
 #ifdef _DEBUG
 #endif
-			PositionLoadFen(&position, startpos_fen);
+			PositionLoadFen(&position, fens[fen_num]);
+			// PositionMakeMove(&position, CreateMove(c4,c5));
+			// PositionMakeMove(&position, CreateMove(b2,b1) | PROMOTION | PROMOTE_QUEEN);
+			// PositionMakeMove(&position, CreateMove(d1,c2));
+			// PositionMakeMove(&position, CreateMove(a3,e3));
 			
 			int divide = 0;
 			if (divide) {
 				U64 total = 0ULL;
 				Moves moves = PositionGenerateMoves(&position, position.turn);
-				PositionRemoveIllegalMoves(&position, &moves);
+				//PositionRemoveIllegalMoves(&position, &moves);
 				for (int i = 0; i < moves.count; i++) {
 					U16 move = moves.moves[i];
 					PositionMakeMove(&position, move);
@@ -276,15 +343,15 @@ int main() {
 					U64 cnt = Perft(&position, depth - 1, 0);
 					PositionUnmakeMove(&position);
 					total += cnt;
-					printf("%c%d%c%d: %jd\n", file_char(from_sqr(move)), -(from_sqr(move)/8)+8, file_char(to_sqr(move)), -(to_sqr(move) / 8) + 8, cnt);
+					printf("%c%d%c%d: %lld\n", file_char(from_sqr(move)), -(from_sqr(move)/8)+8, file_char(to_sqr(move)), -(to_sqr(move) / 8) + 8, cnt);
 				}
-				printf("\nNodes searched: %jd\n", total);
+				printf("\nNodes searched: %lld\n", total);
 			} else {
 				Perft(&position, depth, 1);
 			}
 		}
 	}
-
+	TranspositionTableTerminate();
 	return 0;
 }
 

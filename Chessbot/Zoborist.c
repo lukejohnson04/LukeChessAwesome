@@ -1,31 +1,64 @@
 #include "Zoborist.h"
 #include "Magic.h"
-
+#include <stdlib.h>
+#include <time.h>
 
 
 // reminder: need to subtract 1 when indexing because we don't
 // need random hashing for ANY piece type
 U64 random_pieces[12][64];
-U64 random_castling[4];
+U64 random_castling[16];
 U64 random_black_to_move;
 U64 random_en_passant_square[8];
 
 
+
+typedef struct ranctx { U64 a; U64 b; U64 c; U64 d; } ranctx;
+
+static ranctx rand_state;
+
+#define rot(x,k) (((x)<<(k))|((x)>>(64-(k))))
+U64 ranval( ranctx *x ) {
+    U64 e = x->a - rot(x->b, 7);
+    x->a = x->b ^ rot(x->c, 13);
+    x->b = x->c + rot(x->d, 37);
+    x->c = x->d + e;
+    x->d = e + x->a;
+    return x->d;
+}
+
+
+void raninit( ranctx *x, U64 seed ) {
+    U64 i;
+    x->a = 0xf1ea5eed, x->b = x->c = x->d = seed;
+    for (i=0; i<20; ++i) {
+        (void)ranval(x);
+    }
+}
+
+
+static U64 rand_val() {
+	return ranval(&rand_state);
+}
+
+
 void ZHashInit() {
+
+	raninit(&rand_state, 0xf83b873);
 	// generate random number for every piece on every square
 	for (PieceType pt = PAWN; pt <= KING; pt++) {
 		for (Color color = WHITE; color <= BLACK; color++) {
 			for (U16 sqr = a8; sqr <= h1; sqr++) {
-				random_pieces[(pt - 1) + (color*6)][sqr] = gen_random_u64_number();
+				random_pieces[(pt - 1) + (color*6)][sqr] = rand_val();
 			}
 		}
 	}
-	for (int i = 0; i < 4; i++) {
-		random_castling[i] = gen_random_u64_number();
+	for (int i = 0; i < 16; i++) {
+		random_castling[i] = rand_val();
 	}
-	random_black_to_move = gen_random_u64_number();
+	random_black_to_move = rand_val();
 	for (int file = 0; file <= 7; file++) {
-		random_en_passant_square[file] = gen_random_u64_number();
+		random_en_passant_square[file] = rand_val();
 	}
 }
 
@@ -44,22 +77,14 @@ U64 ZHash(Position* pos) {
 	}
 	
 	// castling
-	if (pos->castling_rights & WHITE_CASTLE_KINGSIDE) {
-		hash ^= random_castling[0];
-	} if (pos->castling_rights & WHITE_CASTLE_QUEENSIDE) {
-		hash ^= random_castling[1];
-	} if (pos->castling_rights & BLACK_CASTLE_KINGSIDE) {
-		hash ^= random_castling[2];
-	} if (pos->castling_rights & BLACK_CASTLE_QUEENSIDE) {
-		hash ^= random_castling[3];
-	}
+	hash ^= random_castling[pos->st->castling_rights];
 	// side to move
 	if (pos->turn == BLACK) {
 		hash ^= random_black_to_move;
 	}
 	// en passant
-	if (pos->en_passant_square) {
-		int file = pos->en_passant_square % 8;
+	if (pos->st->en_passant_square) {
+		int file = pos->st->en_passant_square % 8;
 		hash ^= ZHashGetRandEnPassant(file);
 	}
 	return hash;
@@ -74,21 +99,7 @@ U64 ZHashGetRand(PieceType pt, Color color, U16 sqr) {
 }
 
 U64 ZHashGetRandCastle(int castle_type) {
-	int ind;
-	if (castle_type == WHITE_CASTLE_KINGSIDE) {
-		ind = 0;
-	} else if (castle_type == WHITE_CASTLE_QUEENSIDE) {
-		ind = 1;
-	} else if (castle_type == BLACK_CASTLE_KINGSIDE) {
-		ind = 2;
-	} else if (castle_type == BLACK_CASTLE_QUEENSIDE) {
-		ind = 3;
-	}
-	else {
-		printf("Something terrible has occured!!!\n");
-		return 0ULL;
-	}
-	return random_castling[ind];
+	return random_castling[castle_type];
 }
 
 

@@ -1,0 +1,7 @@
+*.out
+*.o
+*.exe
+*.txt
+*.filters
+*.vcxproj
+callgrind.out.*
