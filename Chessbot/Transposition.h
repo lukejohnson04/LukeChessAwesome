@@ -4,6 +4,7 @@
 
 
 // 27 normally
+// 22 debug
 #define TRANS_BITS 27
 
 #define TT_SIZE ((1ULL << TRANS_BITS))

@@ -92,3 +92,6 @@ typedef struct {
 	U16 moves[218];
 	int count;
 } Moves;
+
+
+void BestMoveOutput(U16 best_move);

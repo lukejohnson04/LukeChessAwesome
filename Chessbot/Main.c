@@ -60,35 +60,6 @@ char file_char(U16 sqr) {
 }
 
 
-void BestMoveOutput(U16 best_move) {
-	U16 from = from_sqr(best_move);
-	U16 to = to_sqr(best_move);
-	int from_col = from % 8;
-	int from_row = -(from / 8) + 8;
-	int to_col = to % 8;
-	int to_row = -(to / 8) + 8;
-	//printf("Eval after best move: %d\n", best_eval);
-	U16 special_type = get_special_type(best_move);
-	if (special_type == 0 || special_type == CASTLING || special_type == EN_PASSANT) {
-		printf("bestmove %c%d%c%d\r\n", from_col + 'a', from_row, to_col + 'a', to_row);
-	} else if (special_type == PROMOTION) {
-		U16 promotion_type = get_promotion_type(best_move);
-		char promotion_char = 'w';
-		if (promotion_type == PROMOTE_QUEEN) {
-			promotion_char = 'q';
-		} else if (promotion_type == PROMOTE_ROOK) {
-			promotion_char = 'r';
-		} else if (promotion_type == PROMOTE_KNIGHT) {
-			promotion_char = 'n';
-		}
-		else if (promotion_type == PROMOTE_BISHOP) {
-			promotion_char = 'b';
-		}
-		printf("bestmove %c%d%c%d%c\r\n", from_col + 'a', from_row, to_col + 'a', to_row, promotion_char);
-	}
-}
-
-
 void ReadMoves(Position *position, char* data) {
 	char* it = data;
 
@@ -180,25 +151,18 @@ void hash_test_move_sequence(Position *position, Moves moves) {
 
 void debug(Position *position) {
 	PositionInitStartPos(position);
-	PositionSwitchTurn(position);
-	Moves moves = PositionGenerateMoves(position, position->turn);
-	DebugMoves(moves);
-	PositionSwitchTurn(position);
-	moves = PositionGenerateMoves(position, position->turn);
-	DebugMoves(moves);
+	DebugOutputBB(position->st->control[WHITE]);
+	DebugOutputBB(position->st->control[BLACK]);
 }
 
 
-void go(Position *position) {
-	U16 depth = 6;
+void go(Position *position, U32 white_time_ms, U32 black_time_ms) {
 	//if (moves <= 7) {
 	//	depth -= 1;
 	//}
 	DebugOutputPosition(position);
 	//MoveEntry head = NegaMax(&position, depth, position.turn == WHITE ? 1 : 0, -INF, INF, 2);
-	SearchNode head = IterativeDeepSearch(position, depth);
-	printf("Best move has eval: %d\n", position->turn == WHITE ? head.eval : -head.eval);
-	BestMoveOutput(head.move);
+	IterativeDeepSearch(position, white_time_ms, black_time_ms);
 }
 
 void static_evaluate(Position *position) {
@@ -208,7 +172,7 @@ void static_evaluate(Position *position) {
 
 int main() {
 	
-	char input[1024];
+	char input[2024];
 
 	// fix lol
 	MagicInit();
@@ -243,36 +207,51 @@ int main() {
 			if (strncmp(it, "startpos", 8) == 0) {
 				it += 9;
 				PositionLoadFen(&position, startpos_fen);
-			}
-			else if (strncmp(it, "fen", 3) == 0) {
+			} else if (strncmp(it, "fen", 3) == 0) {
 				it += 4;
 				PositionLoadFen(&position, it);
 				while (*it != 'm' && *it != '\n' && *it != '\0') {
 					it++;
 				} 
-			}
-			else {
-				//continue;
+			} else {
+				continue;
 			} if (strncmp(it, "moves", 5) == 0) {
 				it += 6;
 				ReadMoves(&position, it);
 			}
-			//else {
-				//BoardInitStartPosition(gl_board);
-				//bot_color = PIECE_WHITE;
-			//}
-				//FindBestMove(gl_board, bot_color, 10);
-				//BestMoveOutput(best);
-				//BoardOutputDebug(gl_board);
-			//SearchNode best = minimax(gl_board, 8, bot_color, -INF, INF);
-			//OutputMove(best.move);
-			//printf("Eval: %d\n", best.eval);
-			go(&position);
+			//go(&position);
 			fflush(stdout);
 		} else if (strncmp(it, "go", 2) == 0) {
-			//go(&position);
-		} else if (strncmp(it, "debug", word.len) == 0) {
-			debug(&position);
+			it += 3;
+			// get white time
+			it += 6;
+			U32 white_time_ms = 0;
+			U32 black_time_ms = 0;
+			while (*it != ' ') {
+				white_time_ms *= 10;
+				white_time_ms += (*it) - '0';
+				it++;
+			}
+			it += 7;
+			while (*it != ' ' && *it != '\n' && *it != '\0') {
+				black_time_ms *= 10;
+				black_time_ms += (*it) - '0';
+				it++;
+			}
+			go(&position, white_time_ms, black_time_ms);
+			fflush(stdout);
+		} else if (strncmp(it, "debug", 5) == 0) {
+			it += 6;
+			// debug(&position);
+			PositionLoadFen(&position, it);
+
+			//ReadMoves(&position, it);
+			DebugOutputPosition(&position);
+			DebugOutputBB(position.st->control[WHITE]);
+			DebugOutputBB(position.st->control[BLACK]);
+			Moves moves = PositionGenerateMoves(&position, position.turn);
+			DebugMoves(moves);
+			printf("%jd", moves.count);
 			fflush(stdout);
 		} else if (strncmp(it, "eval", word.len) == 0) {
 			it += 5;
@@ -326,6 +305,12 @@ int main() {
 #ifdef _DEBUG
 #endif
 			PositionLoadFen(&position, fens[fen_num]);
+			// PositionMakeMove(&position, CreateMove(e2, e4));
+			// PositionMakeMove(&position, CreateMove(a7, a6));
+			// PositionMakeMove(&position, CreateMove(f1, b5));
+			// PositionMakeMove(&position, CreateMove(b4, b1));
+			// PositionMakeMove(&position, CreateMove(f4, f3));
+			// PositionMakeMove(&position, CreateMove(a5, b4));
 			// PositionMakeMove(&position, CreateMove(c4,c5));
 			// PositionMakeMove(&position, CreateMove(b2,b1) | PROMOTION | PROMOTE_QUEEN);
 			// PositionMakeMove(&position, CreateMove(d1,c2));

@@ -49,7 +49,7 @@ static U64 helper(Position* pos, int depth) {
 		return moves.count;
 #endif
 	}
-
+	
 	for (int i = 0; i < moves.count; i++) {
 		U16 move = moves.moves[i];
 		// only count special params on leaf nodes

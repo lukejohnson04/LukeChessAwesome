@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#include <string.h>
 #include "Bitboard.h"
 #include "c_array.h"
 #include "Types.h"
@@ -26,7 +27,6 @@ void DebugMoves(Moves moves);
 // Board state linked list
 typedef struct {
 	U64 blockers_for_king[2];
-	
 	U16 king_squares[2];
 	U16 en_passant_square;
 	U16 last_move;
@@ -36,6 +36,7 @@ typedef struct {
 	int is_check;
 	int castling_rights;
 	int castled;
+	U64 control[2];
 } PositionState;
 
 
@@ -124,6 +125,7 @@ extern char num_squares_to_edge[64][8];
 extern char knight_control_map[64];
 extern U64 BetweenBB[64][64];
 extern U64 piece_attacks[7][64];
+extern U64 PawnControlBB[2][64];
 
 extern const char startpos_fen[];
 //extern char bishop_control_map[64];

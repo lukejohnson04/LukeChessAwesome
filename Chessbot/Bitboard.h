@@ -65,12 +65,7 @@ enum {
 #define more_than_one(bb) (bb & (bb - 1))
 
 
-static inline U16 pop_count(U64 bb) {
-	// U16 ans = 0;
-	// while (bb) {
-	// 	ans++;
-	// 	bb &= bb - 1;
-	// }
+static inline int pop_count(U64 bb) {
 	return __builtin_popcountll(bb);
 }
 
@@ -89,7 +84,7 @@ static inline void pop_lsb_discard(U64* bb) {
 }
 
 static inline U16 pop_lsb(U64* bb) {
-	const U16 a = lsb(*bb);
+	U16 a = lsb(*bb);
 	*bb &= *bb - 1;
 	return a;
 }

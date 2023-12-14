@@ -20,5 +20,6 @@ static inline SearchNode CreateSearchNode(U16 move, int eval, U8 depth) {
 	return res;
 }
 
+void PrintMoveStack(Position *pos);
 void SearchSystemInit();
-SearchNode IterativeDeepSearch(Position* position, U8 target_depth);
+void IterativeDeepSearch(Position* position, U32 white_time_ms, U32 black_time_ms);

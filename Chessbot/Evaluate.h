@@ -7,6 +7,7 @@
 #define MAX_DEPTH 110
 
 
+#define EVAL_DONT_EXIST 10000000
 #define INF 9999999
 #define INF_FLOOR (9999999 - MAX_DEPTH)
 

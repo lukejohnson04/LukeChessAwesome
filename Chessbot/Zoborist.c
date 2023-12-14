@@ -93,6 +93,7 @@ U64 ZHash(Position* pos) {
 U64 ZHashGetRand(PieceType pt, Color color, U16 sqr) {
 	if (pt == ANY) {
 		printf("CRITICAL ERROR!!!!!");
+		printf(" Piece %d of %d to %d is an illegal move!\n", pt, color, sqr);
 		return 0ULL;
 	}
 	return random_pieces[(pt - 1) + (color * 6)][sqr];
