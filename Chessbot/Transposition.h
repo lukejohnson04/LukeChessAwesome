@@ -5,7 +5,7 @@
 
 // 27 normally
 // 22 debug
-#define TRANS_BITS 27
+#define TRANS_BITS 22
 
 #define TT_SIZE ((1ULL << TRANS_BITS))
 
@@ -27,7 +27,7 @@ typedef struct {
     int eval;
 	U16 move;
 	U8 depth;
-	char type;
+	U8 type;
 } TT_Entry;
 
 
@@ -54,9 +54,9 @@ void TranspositionTableTerminate();
 // int TT_PositionSeenBefore(U64 hash);
 
 static inline void TT_SetEntry(TT_Entry node) {
-	//if (tt[node.key & bb_mask].depth > node.depth) {
-	//	return;
-	//}
+	// if (tt[node.key & bb_mask].depth > node.depth) {
+	// 	return;
+	// }
     tt[node.key & bb_mask] = node;
 }
 

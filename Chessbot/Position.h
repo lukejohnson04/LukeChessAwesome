@@ -61,7 +61,7 @@ typedef struct {
 	U16 halfmove_clock;
 	U16 fullmove_counter;
 
-	PositionState states[256];
+	PositionState states[512];
 	PositionState* st;
 } Position;
 

@@ -58,7 +58,9 @@ static U16 killer_moves[256][3];
 // here.
 static int history_moves[2][7][64];
 
-static U16 pv_table[128];
+// length of each line
+static int pv_length[128];
+static U16 pv_table[256][256];
 
 
 void PrintMoveStack(Position *pos) {
@@ -100,7 +102,7 @@ inline void IterativeDeepSearch(Position* position, U32 white_time_ms, U32 black
 	// reset data structures
 	memset(killer_moves, 0, 256*3 * sizeof(U16));
 	memset(history_moves, 0, 2*6*64 * sizeof(int));
-	memset(pv_table, 0, 128 * sizeof(U16));
+	memset(pv_table, 0, 256 * 256 * sizeof(U16));
 
 	int eval;
 	U8 depth;
@@ -121,13 +123,7 @@ inline void IterativeDeepSearch(Position* position, U32 white_time_ms, U32 black
 		time_max = ((double)black_time_ms / 1000.0);
 	}
 
-	if (gs == MIDDLEGAME) {
-		time_max /= 15.0;
-	} else if (gs == ENDGAME) {
-		time_max /= 20.0;
-	} else if (gs == OPENING) {
-		time_max /= 25.0;
-	}
+	time_max /= 15.0;
 
 	int target_depth = 50;
 	int alpha = -INF;
@@ -146,9 +142,18 @@ inline void IterativeDeepSearch(Position* position, U32 white_time_ms, U32 black
 		// this is easy for mates (just check eval near INF) but needs a flag for draws
 		// Things to implement before aspiration window
 		// 1. More robust eval (less change from move to move)
+		// if (eval <= alpha || eval >= beta) {
+		// 	alpha = -INF;
+		// 	beta = INF;
+		// 	depth--;
+		// 	continue;
+		// }
 		if (stopped) {
 			break;
 		}
+		// alpha = eval + 650;
+		// beta = eval - 650;
+
 		if (eval >= INF_FLOOR) {
 			printf("Found mate in %d\n", (INF - eval)/2);
 			break;
@@ -160,8 +165,8 @@ inline void IterativeDeepSearch(Position* position, U32 white_time_ms, U32 black
 		// 	output_move_str(bmove);
 		// }
 		printf("info cp %d 	depth %d 	", eval, depth);
-		for (int ind=0; ind<depth; ind++) {
-			output_move_str(pv_table[ind]);
+		for (int ind=0; ind<pv_length[0]; ind++) {
+			output_move_str(pv_table[0][ind]);
 			printf(" ");
 		}
 		printf("\n");
@@ -182,14 +187,18 @@ inline void IterativeDeepSearch(Position* position, U32 white_time_ms, U32 black
 	//printf("Had %d hash collisions\n", collisions);
 	printf("Had %d transpositions\n", transpositions);
 	printf("Best move has eval: %d\n", position->turn == WHITE ? eval : -eval);
-	BestMoveOutput(pv_table[0]);
+	BestMoveOutput(pv_table[0][0]);
 }
 
 
 static inline int score_move(Position *position, U16 move, U16 pv_move) {
 	// if its primary variation put it first
-	if (move == pv_move) {
+	if (move == pv_table[0][ply]) {
 		return INF;
+	}
+	// if its previous stored move (which isn't primary move) put it first
+	if (move == pv_move) {
+		return 70000;
 	}
 	
 	// capture
@@ -224,16 +233,16 @@ static inline int move_compare_maximize(const void* a, const void* b) {
 
 static void OrderMoves(Moves* moves, Position *position) {
 	move_order_node move_scores[moves->count];
-	U16 pv_move = 0;
+	U16 prev_stored_move = 0;
 	TT_Entry prev_entry = TT_GetEntry(position->hash);
 	// this check isnt really necessary but is a good idea ig lol
-	if (prev_entry.key == position->hash) {
-		pv_move = prev_entry.move;
-	}
+	// if (prev_entry.key == position->hash) {
+	prev_stored_move = prev_entry.move;
+	
 
 	for (int ind=0; ind<moves->count; ind++) {
 		move_scores[ind].move = moves->moves[ind];
-		move_scores[ind].score = score_move(position, moves->moves[ind], pv_move);
+		move_scores[ind].score = score_move(position, moves->moves[ind], prev_stored_move);
 	}
 	qsort(move_scores, moves->count, sizeof(move_order_node), move_compare_maximize);
 	for (int ind=0; ind<moves->count; ind++) {
@@ -264,7 +273,7 @@ static inline int ExtensionsUsed(int left) {
 static inline int read_hash_entry(TT_Entry previous_results, int alpha, int beta) {
 	if (previous_results.type == PV_NODE) {
 		transpositions++;
-		pv_table[ply] = previous_results.move;
+		pv_table[ply][ply] = previous_results.move;
 		return previous_results.eval;
 	} else if (previous_results.type == CUT_NODE && previous_results.eval >= beta) {
 		transpositions++;
@@ -316,6 +325,8 @@ static inline int Quiescence(Position *position, int alpha, int beta) {
 static inline int NegaMax(Position* position, U8 depth, int alpha, int beta) {
 	U16 best_move=0;
 	NodeType hash_flag = ALL_NODE;
+	pv_length[ply] = ply;
+
 	check_time();
 	if (stopped) {
 		return 0;
@@ -337,7 +348,7 @@ static inline int NegaMax(Position* position, U8 depth, int alpha, int beta) {
 
 	total_searched++;
 	// null move pruning
-	if (depth >= 3 && position->st->is_check==0 && ply) {
+	if (depth >= 3 && position->st->captured == 0 && position->st->is_check==0 && ply) {
 		// pass the turn
 		PositionSwitchTurn(position);
 		ply++;
@@ -392,6 +403,7 @@ static inline int NegaMax(Position* position, U8 depth, int alpha, int beta) {
 	for (int ind=0; ind<moves.count; ind++) {
 		U16 move = moves.moves[ind];
 		PositionMakeMove(position, move);
+		int was_capture = position->st->captured;
 		ply++;
 		int score;
 		if (ind == 0) {
@@ -424,7 +436,6 @@ static inline int NegaMax(Position* position, U8 depth, int alpha, int beta) {
 			return 0;
 		}
 		//U64 hash_after_move = position->hash;
-		int was_capture = position->st->captured;
 		PositionUnmakeMove(position);
 		ply--;
 		// fail hard
@@ -445,11 +456,18 @@ static inline int NegaMax(Position* position, U8 depth, int alpha, int beta) {
 				history_moves[position->turn][PositionGetPiece(position, from_sqr(move))][to_sqr(move)] += depth*depth;
 			}
 
+			pv_table[ply][ply] = move;
+			// copy table upwards
+			// I got no idea what this does lol
+			for (int next_ply=ply+1; next_ply < pv_length[ply+1]; next_ply++) {
+				pv_table[ply][next_ply] = pv_table[ply+1][next_ply];
+			}
+			pv_length[ply] = pv_length[ply+1];
+
 			// best move we've found - record it!
 			hash_flag = PV_NODE;
 			alpha = score;
 			best_move = move;
-			pv_table[ply] = move;
 		}
 	}
 	// fails low
