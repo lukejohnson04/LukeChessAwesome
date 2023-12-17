@@ -37,6 +37,7 @@ typedef struct {
 	int castling_rights;
 	int castled;
 	U64 control[2];
+	int flag_generated_control[2];
 } PositionState;
 
 
@@ -47,6 +48,7 @@ static inline PositionState MakeState() {
 }
 
 
+
 typedef struct {
 
 	U64 pieceBB[7];
@@ -55,7 +57,7 @@ typedef struct {
 	U16 king_squares[2];
 	Color turn;
 	
-	char board[64];
+	U8 board[64];
 	U64 hash;
 
 	U16 halfmove_clock;
@@ -63,9 +65,12 @@ typedef struct {
 
 	PositionState states[512];
 	PositionState* st;
+
+	U8 piece_count[8*2];
 } Position;
 
 
+U64 PositionGetControlBB(Position *position, Color turn);
 
 U64 Pieces(Position *position, PieceType pt, Color color);
 

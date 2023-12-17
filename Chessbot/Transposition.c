@@ -12,7 +12,7 @@ void TranspositionTableInit() {
     size *= (U64)sizeof(TT_Entry);
     printf("Transposition table size: %lld Mb\n", size/1000000);
     printf("Entries in table: %lld\n", TT_SIZE);
-    printf("Sizeof TT_Entry: %lld\n", sizeof(TT_Entry));
+    printf("Sizeof TT_Entry: %llu\n", (long long unsigned int)sizeof(TT_Entry));
 }
 
 void TranspositionTableTerminate() {

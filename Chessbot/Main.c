@@ -151,8 +151,12 @@ void hash_test_move_sequence(Position *position, Moves moves) {
 
 void debug(Position *position) {
 	PositionInitStartPos(position);
-	DebugOutputBB(position->st->control[WHITE]);
-	DebugOutputBB(position->st->control[BLACK]);
+	PositionMakeMove(position, CreateMove(e2,e4));
+	PositionMakeMove(position, CreateMove(e7,e6));
+	U64 ctrlb = PositionGetControlBB(position, BLACK);
+	U64 ctrlw = PositionGetControlBB(position, WHITE);
+	DebugOutputBB(ctrlw);
+	DebugOutputBB(ctrlb);
 }
 
 
@@ -242,16 +246,20 @@ int main() {
 			fflush(stdout);
 		} else if (strncmp(it, "debug", 5) == 0) {
 			it += 6;
-			// debug(&position);
-			PositionLoadFen(&position, it);
-
-			//ReadMoves(&position, it);
+			debug(&position);
+			ReadMoves(&position, it);
 			DebugOutputPosition(&position);
-			DebugOutputBB(position.st->control[WHITE]);
-			DebugOutputBB(position.st->control[BLACK]);
-			Moves moves = PositionGenerateMoves(&position, position.turn);
-			DebugMoves(moves);
-			printf("%jd", moves.count);
+			printf("%d\n", Quiescence(&position, -INF, INF));
+			// continue;
+			// PositionLoadFen(&position, it);
+
+			// //ReadMoves(&position, it);
+			// DebugOutputPosition(&position);
+			// DebugOutputBB(position.st->control[WHITE]);
+			// DebugOutputBB(position.st->control[BLACK]);
+			// Moves moves = PositionGenerateMoves(&position, position.turn);
+			// DebugMoves(moves);
+			// printf("%jd", moves.count);
 			fflush(stdout);
 		} else if (strncmp(it, "eval", word.len) == 0) {
 			it += 5;

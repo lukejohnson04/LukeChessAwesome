@@ -137,6 +137,8 @@ static inline void PositionPutPiece(Position* pos, PieceType pt, Color color, U1
 		printf("ERROR!312323\n");
 	}
 	pos->hash ^= ZHashGetRand(pt, color, sqr);
+	pos->piece_count[pt + color*7]++;
+	pos->piece_count[color*7]++;
 }
 
 static inline void MovePiece(Position* pos, U16 from, U16 to) {
@@ -172,6 +174,8 @@ static inline void RemovePiece(Position* pos, U16 sqr) {
 	pos->board[sqr] = ANY;
 	// pop piece from hash
 	pos->hash ^= ZHashGetRand(pt, color, sqr);
+	pos->piece_count[pt + color*7]--;
+	pos->piece_count[color*7]--;
 }
 
 
@@ -334,7 +338,8 @@ static inline void RecalculateTotalBitmasks(Position* pos) {
 void PositionInit(Position* pos) {
 	memset(pos->pieceBB, 0ULL, sizeof(U64) * 7);
 	memset(pos->colorBB, 0ULL, sizeof(U64) * 2);
-	memset(pos->board, 0, sizeof(char) * 64);
+	memset(pos->board, 0, sizeof(U8) * 64);
+	memset(pos->piece_count, 0, sizeof(U8) * 7 * 2);
 
 
 	pos->turn = WHITE;
@@ -434,6 +439,16 @@ static inline U64 CalculateControlSquares(Position *pos, Color color) {
 	return res;
 }
 
+U64 PositionGetControlBB(Position *position, Color turn) {
+	// if already generated, return it
+	if (position->st->flag_generated_control[turn]) {
+		return position->st->control[turn];
+	}
+	// otherwise generate it and return it
+	position->st->control[turn] = CalculateControlSquares(position,turn);
+	position->st->flag_generated_control[turn] = 1;
+	return position->st->control[turn];
+}
 
 void RecalculateControlSquares(Position *pos) {
 	const U64 pawns = pos->pieceBB[PAWN];
@@ -496,6 +511,11 @@ void PositionMakeMove(Position* pos, U16 move) {
 	new_state.last_move = move;
 	new_state.is_check = 0;
 	new_state.en_passant_square = 0;
+
+	new_state.flag_generated_control[WHITE]=0;
+	new_state.flag_generated_control[BLACK]=0;
+	new_state.control[WHITE] = 0ULL;
+	new_state.control[BLACK] = 0ULL;
 
 	// xor out old
 	pos->hash ^= ZHashGetRandCastle(pos->st->castling_rights);
@@ -800,16 +820,16 @@ Moves PositionGenerateEvasions(Position* position, Color turn) {
 	U64 poss_squares = ~position->colorBB[turn];
 
 	U16 king_pos = position->king_squares[turn];
-	U64 king_bb = square_bb(king_pos);
+	const U64 king_bb = square_bb(king_pos);
 
-	const U64 controlled = CalculateControlSquares(position, !turn);
-	position->st->control[!turn] = controlled;
+
+	//const U64 controlled = PositionGetControlBB(position, !turn);
 	
 	const U64 enemies = position->colorBB[!turn];
 	//PositionGenerateKingMoves(position, &moves, position->turn, poss_squares);
 	// king captures and evasions
 	{
-		U64 king_moves = piece_attacks[KING][king_pos] & poss_squares;
+		U64 king_moves = piece_attacks[KING][king_pos] & poss_squares;//& ~(controlled);
 		while (king_moves) {
 			U16 target = pop_lsb(&king_moves);
 			if ((attackers_to(position, target, position->pieceBB[ANY] & (~king_bb)) & enemies) == 0ULL) {
@@ -878,8 +898,7 @@ inline Moves PositionGenerateMoves(Position* position, Color turn) {
 		return PositionGenerateEvasions(position, turn);
 	}
 
-	const U64 controlled = CalculateControlSquares(position, !turn);
-	position->st->control[!turn] = controlled;
+	const U64 controlled = PositionGetControlBB(position, !turn);
 	Moves moves;
 	moves.count = 0;
 	
@@ -894,9 +913,13 @@ inline Moves PositionGenerateMoves(Position* position, Color turn) {
 	GenerateCastlingMoves(position, turn, &moves);
 	PositionGenerateKingMoves(position, &moves, turn, target & (~controlled));
 	
-	for (PieceType pt = KNIGHT; pt <= QUEEN; pt++) {
-		PositionGeneratePieceMoves(position, &moves, pt, turn, target);
-	}
+	// for (PieceType pt = KNIGHT; pt <= QUEEN; pt++) {
+	// 	PositionGeneratePieceMoves(position, &moves, pt, turn, target);
+	// }
+	PositionGeneratePieceMoves(position, &moves, KNIGHT, turn, target);
+	PositionGeneratePieceMoves(position, &moves, BISHOP, turn, target);
+	PositionGeneratePieceMoves(position, &moves, ROOK, turn, target);
+	PositionGeneratePieceMoves(position, &moves, QUEEN, turn, target);
 
 	return moves;
 }
@@ -1238,9 +1261,9 @@ inline int IsMoveLegal(Position* position, U16 move) {
 		// }
 		PositionMakeMove(position, move);
 		int is_check = 0;
-		if (get_bit(position->st->control[position->turn], king_sqr) != 0) {
-			is_check = 1;
-		}
+		// if (get_bit(position->st->control[position->turn], king_sqr) != 0) {
+		// 	is_check = 1;
+		// }
 		U64 blockers = CalculateBlockers(position, !position->turn);
 		if (get_bit(blockers,king_sqr)) {
 			is_check = 1;

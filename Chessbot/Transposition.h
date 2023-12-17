@@ -5,7 +5,7 @@
 
 // 27 normally
 // 22 debug
-#define TRANS_BITS 22
+#define TRANS_BITS 26
 
 #define TT_SIZE ((1ULL << TRANS_BITS))
 
@@ -57,18 +57,27 @@ static inline void TT_SetEntry(TT_Entry node) {
 	// if (tt[node.key & bb_mask].depth > node.depth) {
 	// 	return;
 	// }
-    tt[node.key & bb_mask] = node;
+    tt[node.key % TT_SIZE] = node;
 }
 
+static int retrievals = 0;
+
 static inline TT_Entry TT_GetEntry(U64 hash) {
-    return tt[hash & bb_mask];
+	const TT_Entry prev = tt[hash % TT_SIZE];
+	retrievals++;
+	if (prev.key == hash) {
+		return prev;
+	} if (prev.key != 0 && prev.type != THREEFOLD_PLACEHOLDER) {
+		collisions++;
+	}
+    return prev;
 }
 
 static inline int TT_PositionSeenBefore(U64 hash) {
-    if (tt[hash & bb_mask].key == hash) {
+    if (tt[hash % TT_SIZE].key == hash) {
         return 1;
     }
-    if (tt[hash & bb_mask].key != 0) {
+    if (tt[hash % TT_SIZE].key != 0) {
         collisions++;
     }
     return 0;

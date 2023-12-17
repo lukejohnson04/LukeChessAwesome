@@ -12,3 +12,5 @@ const U64 not_hg_file = 4557430888798830399ULL;
 // not AB file constant
 const U64 not_ab_file = 18229723555195321596ULL;
 
+const U64 black_half = square_bb(32) - 1;
+const U64 white_half = (~0ULL) ^ black_half;

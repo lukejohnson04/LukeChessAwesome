@@ -15,6 +15,7 @@
 #define MIDDLEGAME 1
 #define ENDGAME 2
 
+extern int evaluated_positions;
 
 int get_piece_value(PieceType pt);
 void EvalSystemInit();

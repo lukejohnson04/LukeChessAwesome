@@ -40,7 +40,8 @@ extern const U64 not_hg_file;
 // not AB file constant
 extern const U64 not_ab_file;
 
-
+extern const U64 black_half;
+extern const U64 white_half;
 
 
 
@@ -122,4 +123,15 @@ static inline U64 span_front_north(U64 bb) {
 
 static inline U64 span_front_south(U64 bb) {
 	return (fill_south(bb) << 8);
+}
+
+static inline U64 flipVertical(U64 x) {
+    return  ( (x << 56)                           ) |
+            ( (x << 40) & 0x00ff000000000000) |
+            ( (x << 24) & 0x0000ff0000000000) |
+            ( (x <<  8) & 0x000000ff00000000) |
+            ( (x >>  8) & 0x00000000ff000000) |
+            ( (x >> 24) & 0x0000000000ff0000) |
+            ( (x >> 40) & 0x000000000000ff00) |
+            ( (x >> 56) );
 }

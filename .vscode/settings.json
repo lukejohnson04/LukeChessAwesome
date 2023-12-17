@@ -1,0 +1,15 @@
+{
+    "files.associations": {
+        "type_traits": "c",
+        "string.h": "c",
+        "array": "c",
+        "compare": "c",
+        "functional": "c",
+        "tuple": "c",
+        "utility": "c",
+        "random": "c",
+        "limits": "c",
+        "transposition.h": "c",
+        "atomic": "c"
+    }
+}
