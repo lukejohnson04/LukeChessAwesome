@@ -126,21 +126,21 @@ inline char debug_lsb(U64 bb) {
 }
 
 void hash_test_move_sequence(Position *position, Moves moves) {
-	U64 start_hash = position->hash;
-	TT_Entry te = CreateTTEntry(position->hash, 0, 0, 0, ALL_NODE);
+	U64 start_hash = position->st->hash;
+	TT_Entry te = CreateTTEntry(position->st->hash, 0, 0, 0, ALL_NODE);
 	TT_SetEntry(te);
 	for (int i=0; i<moves.count; i++) {
 		PositionMakeMove(position, moves.moves[i]);
-		te = CreateTTEntry(position->hash, moves.moves[i], 0, 0, ALL_NODE);
+		te = CreateTTEntry(position->st->hash, moves.moves[i], 0, 0, ALL_NODE);
 		TT_SetEntry(te);
 	}
 	for (int i=0; i<moves.count; i++) {
 		PositionUnmakeMove(position);
-		if (!TT_PositionSeenBefore(position->hash)) {
+		if (!TT_PositionSeenBefore(position->st->hash)) {
 			printf("Error! position not seen before after move %d\n", i);
 		}
 	}
-	U64 comp_hash = position->hash;
+	U64 comp_hash = position->st->hash;
 	if (start_hash == comp_hash) {
 		printf("Success!\n");
 	} else {
@@ -152,11 +152,17 @@ void hash_test_move_sequence(Position *position, Moves moves) {
 void debug(Position *position) {
 	PositionInitStartPos(position);
 	PositionMakeMove(position, CreateMove(e2,e4));
-	PositionMakeMove(position, CreateMove(e7,e6));
-	U64 ctrlb = PositionGetControlBB(position, BLACK);
-	U64 ctrlw = PositionGetControlBB(position, WHITE);
-	DebugOutputBB(ctrlw);
-	DebugOutputBB(ctrlb);
+	PositionMakeMove(position, CreateMove(g1,f3));
+	PositionMakeMove(position, CreateMove(g8,f6));
+	PositionMakeMove(position, CreateMove(f3,g1));
+	PositionMakeMove(position, CreateMove(f6,g8));
+	PositionMakeMove(position, CreateMove(g1,f3));
+	PositionMakeMove(position, CreateMove(g8,f6));
+	PositionMakeMove(position, CreateMove(f3,g1));
+	PositionMakeMove(position, CreateMove(f6,g8));
+	int is_rep = IsRepitition(position);
+	printf("is repitition: %d\n", is_rep);
+	printf("ply: %d\n", position->ply);
 }
 
 
@@ -246,10 +252,24 @@ int main() {
 			fflush(stdout);
 		} else if (strncmp(it, "debug", 5) == 0) {
 			it += 6;
-			debug(&position);
-			ReadMoves(&position, it);
-			DebugOutputPosition(&position);
-			printf("%d\n", Quiescence(&position, -INF, INF));
+			if (strncmp(it, "startpos", 8) == 0) {
+				it += 9;
+				PositionLoadFen(&position, startpos_fen);
+			} else if (strncmp(it, "fen", 3) == 0) {
+				it += 4;
+				PositionLoadFen(&position, it);
+				while (*it != 'm' && *it != '\n' && *it != '\0') {
+					it++;
+				} 
+			} else {
+				continue;
+			}
+			if (strncmp(it, "moves", 5) == 0) {
+				it += 6;
+				ReadMoves(&position, it);
+			}
+			SearchDebug(&position);
+			//debug(&position);
 			// continue;
 			// PositionLoadFen(&position, it);
 

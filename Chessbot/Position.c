@@ -136,7 +136,7 @@ static inline void PositionPutPiece(Position* pos, PieceType pt, Color color, U1
 	if (pt == ANY) {
 		printf("ERROR!312323\n");
 	}
-	pos->hash ^= ZHashGetRand(pt, color, sqr);
+	pos->st->hash ^= ZHashGetRand(pt, color, sqr);
 	pos->piece_count[pt + color*7]++;
 	pos->piece_count[color*7]++;
 }
@@ -154,8 +154,8 @@ static inline void MovePiece(Position* pos, U16 from, U16 to) {
 	if (pt == ANY) {
 		printf("ERROR!99999\n");
 	}
-	pos->hash ^= ZHashGetRand(pt, color, from);
-	pos->hash ^= ZHashGetRand(pt, color, to);
+	pos->st->hash ^= ZHashGetRand(pt, color, from);
+	pos->st->hash ^= ZHashGetRand(pt, color, to);
 }
 
 static inline void RemovePiece(Position* pos, U16 sqr) {
@@ -173,7 +173,7 @@ static inline void RemovePiece(Position* pos, U16 sqr) {
 	pop_bit(pos->pieceBB[ANY], sqr);
 	pos->board[sqr] = ANY;
 	// pop piece from hash
-	pos->hash ^= ZHashGetRand(pt, color, sqr);
+	pos->st->hash ^= ZHashGetRand(pt, color, sqr);
 	pos->piece_count[pt + color*7]--;
 	pos->piece_count[color*7]--;
 }
@@ -324,7 +324,7 @@ void DebugOutputPosition(Position *pos) {
 		}
 	}
 	printf("\n");
-	printf("Hash: 0x%lld" PRIx64 "\n", pos->hash);
+	printf("Hash: 0x%lld" PRIx64 "\n", pos->st->hash);
 	printf("\n");
 }
 
@@ -340,7 +340,7 @@ void PositionInit(Position* pos) {
 	memset(pos->colorBB, 0ULL, sizeof(U64) * 2);
 	memset(pos->board, 0, sizeof(U8) * 64);
 	memset(pos->piece_count, 0, sizeof(U8) * 7 * 2);
-
+	memset(pos->states, 0, sizeof(pos->states));
 
 	pos->turn = WHITE;
 	pos->halfmove_clock = 0;
@@ -352,6 +352,7 @@ void PositionInit(Position* pos) {
 	pos->st = pos->states;
 	*pos->st = MakeState();
 	pos->st->castling_rights = WHITE_CASTLE_KINGSIDE | WHITE_CASTLE_QUEENSIDE | BLACK_CASTLE_KINGSIDE | BLACK_CASTLE_QUEENSIDE;
+	pos->ply=0;
 }
 
 
@@ -495,7 +496,7 @@ static inline PieceType promotion_type_to_pt(U16 promotion_type) {
 
 void PositionSwitchTurn(Position *pos) {
 	pos->turn = !pos->turn;
-	pos->hash ^= ZHashGetRandTurn();
+	pos->st->hash ^= ZHashGetRandTurn();
 }
 
 void PositionMakeMove(Position* pos, U16 move) {
@@ -503,6 +504,8 @@ void PositionMakeMove(Position* pos, U16 move) {
 	U16 to = to_sqr(move);
 	U16 special_type = get_special_type(move);
 	//pos->st++;
+	// scuffed asf lol
+	U64 old_hash = pos->st->hash;
 	PositionState new_state;
 	new_state.captured = 0;
 	new_state.captured_piece = ANY;
@@ -518,7 +521,7 @@ void PositionMakeMove(Position* pos, U16 move) {
 	new_state.control[BLACK] = 0ULL;
 
 	// xor out old
-	pos->hash ^= ZHashGetRandCastle(pos->st->castling_rights);
+	new_state.hash ^= ZHashGetRandCastle(pos->st->castling_rights);
 
 	if ((pos->st->castling_rights & WHITE_CASTLE_KINGSIDE) && (from == h1 || to == h1 || from == e1)) {
 		new_state.castling_rights ^= WHITE_CASTLE_KINGSIDE;
@@ -551,7 +554,7 @@ void PositionMakeMove(Position* pos, U16 move) {
 			RemovePiece(pos, to);
 		}
 	} if (pos->st->en_passant_square) {
-		pos->hash ^= ZHashGetRandEnPassant(pos->st->en_passant_square % 8);
+		pos->st->hash ^= ZHashGetRandEnPassant(pos->st->en_passant_square % 8);
 	}
 
 	
@@ -611,10 +614,12 @@ void PositionMakeMove(Position* pos, U16 move) {
 	new_state.king_squares[1] = pos->king_squares[1];
 
 	// xor in new
-	pos->hash ^= ZHashGetRandCastle(new_state.castling_rights);
+	pos->st->hash ^= ZHashGetRandCastle(new_state.castling_rights);
 	if (new_state.en_passant_square) {
-		pos->hash ^= ZHashGetRandEnPassant(new_state.en_passant_square % 8);
+		pos->st->hash ^= ZHashGetRandEnPassant(new_state.en_passant_square % 8);
 	}
+	new_state.hash = pos->st->hash;
+	pos->st->hash = old_hash;
 	pos->st++;
 	*pos->st = new_state;
 
@@ -624,6 +629,7 @@ void PositionMakeMove(Position* pos, U16 move) {
 	pos->st->is_check = PositionIsCheck(pos, pos->turn);
 	// update controlled squares
 	//RecalculateControlSquares(pos);
+	pos->ply++;
 }
 
 
@@ -631,6 +637,7 @@ void PositionUnmakeMove(Position *pos) {
 	PositionState undo_state = *pos->st;
 	pos->st--;
 	PositionSwitchTurn(pos);
+	U64 hash = pos->st->hash;
 	U16 move = undo_state.last_move;
 
 	U16 special = get_special_type(move);
@@ -659,20 +666,21 @@ void PositionUnmakeMove(Position *pos) {
 		}
 	}
 	// reset to prev castling rights
-	if (undo_state.en_passant_square) {
-		pos->hash ^= ZHashGetRandEnPassant(undo_state.en_passant_square % 8);
-	} if (pos->st->en_passant_square) {
-		pos->hash ^= ZHashGetRandEnPassant(pos->st->en_passant_square % 8);
-	}
+	// if (undo_state.en_passant_square) {
+	// 	pos->st->hash ^= ZHashGetRandEnPassant(undo_state.en_passant_square % 8);
+	// } if (pos->st->en_passant_square) {
+	// 	pos->st->hash ^= ZHashGetRandEnPassant(pos->st->en_passant_square % 8);
+	// }
 
 	// pos->en_passant_square = pos->st->en_passant_square;
 
 	pos->king_squares[0] = pos->st->king_squares[0];
 	pos->king_squares[1] = pos->st->king_squares[1];
+	pos->st->hash = hash;
 	
-	pos->hash ^= ZHashGetRandCastle(undo_state.castling_rights);
-	pos->hash ^= ZHashGetRandCastle(pos->st->castling_rights);
-
+	// pos->st->hash ^= ZHashGetRandCastle(undo_state.castling_rights);
+	// pos->st->hash ^= ZHashGetRandCastle(pos->st->castling_rights);
+	pos->ply--;
 }
 
 
@@ -803,7 +811,7 @@ fin:
 
 	pos->st->castled = 0;
 	pos->st->is_check = PositionIsCheck(pos, pos->turn);
-	pos->hash = ZHash(pos);
+	pos->st->hash = ZHash(pos);
 	RecalculateControlSquares(pos);
 }
 

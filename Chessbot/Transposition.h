@@ -54,23 +54,23 @@ void TranspositionTableTerminate();
 // int TT_PositionSeenBefore(U64 hash);
 
 static inline void TT_SetEntry(TT_Entry node) {
-	// if (tt[node.key & bb_mask].depth > node.depth) {
-	// 	return;
-	// }
-    tt[node.key % TT_SIZE] = node;
+	//if (tt[node.key % TT_SIZE].depth <= node.depth) {
+	tt[node.key % TT_SIZE] = node;
+	//}
 }
 
 static int retrievals = 0;
 
-static inline TT_Entry TT_GetEntry(U64 hash) {
-	const TT_Entry prev = tt[hash % TT_SIZE];
+static inline TT_Entry *TT_GetEntry(U64 hash) {
+	TT_Entry *prev = &tt[hash % TT_SIZE];
 	retrievals++;
-	if (prev.key == hash) {
+	if (prev->key == hash) {
 		return prev;
-	} if (prev.key != 0 && prev.type != THREEFOLD_PLACEHOLDER) {
+	}
+	if (prev->key != 0) {
 		collisions++;
 	}
-    return prev;
+    return NULL;
 }
 
 static inline int TT_PositionSeenBefore(U64 hash) {

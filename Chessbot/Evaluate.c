@@ -86,7 +86,7 @@ static const int piece_values[PIECE_COUNT] = {
 static U64 pawn_shield_squares[4];
 static U64 castle_regions[4];
 
-static U8 moves_for_knight_to_reach[64][64];
+//static U8 moves_for_knight_to_reach[64][64];
 
 
 static U8 chebyshev_dist[64][64];
@@ -253,9 +253,9 @@ static inline int get_attack_surplus_bonus(int surplus) {
 		if (surplus == 1) {
 			return 150;
 		} else if (surplus == 2) {
-			return 1200;
+			return 350;
 		} else {
-			return 2500;
+			return 650;
 		}
 	}
 	return 0;
@@ -275,22 +275,44 @@ inline int FlatEvaluate(Position *pos) {
 
 	int piece_attackers[2] = {0};
 	int piece_defenders[2] = {0};
-	int pawn_attackers[2] = {0};
-	int pawn_defenders[2] = {0};
 
 	//pure materialistic evaluation
 	
 	int material[2] = {0};
+	// for (int color = 0; color < 2; color++) {
+	// 	U64 pieces = pos->colorBB[color];
+	// 	while (pieces) {
+	// 		int sqr = pop_lsb(&pieces);
+	// 		PieceType pt = PositionGetPiece(pos, sqr);
+	// 		switch (pt) {
+	// 		case PAWN:
+	// 			material[color] += 1000;
+	// 			break;
+	// 		case KNIGHT:
+	// 			material[color] += 3000;
+	// 			break;
+	// 		case QUEEN:
+	// 			material[color] += 9250;
+	// 			break;
+	// 		case ROOK:
+	// 			material[color] += 5000;
+	// 			break;
+	// 		case BISHOP:
+	// 			material[color] += 3000;
+	// 			break;
+	// 		}
+	// 	}
+	// }
+	// if (pos->turn == WHITE) {
+	// 	return material[0] - material[1];
+	// } else {
+	// 	return material[1] - material[0];
+	// }
 
 	int pieces_total = pop_count(pos->pieceBB[ANY] ^ (pos->pieceBB[KING] | pos->pieceBB[PAWN]));
 	// determine phase of the game
 	const int gamestate = pieces_total <= 7 ? ENDGAME : pieces_total <= 10 ? MIDDLEGAME : OPENING;
 	// loop over all pieces
-	// for (Color color=WHITE; color<=BLACK; color++) {
-	// for (PieceType pt=PAWN; pt<=KING; pt++) {
-		// U64 pieces = pos->pieceBB[ANY];
-			//U16 sqr = pop_lsb(&pieces);
-		// while (pieces) {
 	const U64 pawns[2] = {pos->pieceBB[PAWN] & pos->colorBB[WHITE], pos->pieceBB[PAWN] & pos->colorBB[BLACK]};
 
 	U64 pawn_control[2];
@@ -304,15 +326,14 @@ inline int FlatEvaluate(Position *pos) {
 	const int minor_piece_unprotected_penalty = 125;
 	for (PieceType pt=PAWN; pt<=QUEEN; pt++) {
 		U64 pieces = pos->pieceBB[pt];
-		//U64 pieces = pos->pieceBB[ANY];
 		while(pieces) {
 			U16 sqr = pop_lsb(&pieces);
 			Color color = PositionGetColor(pos, sqr);
 			//Color color = PositionGetColor(pos, sqr);
 			U16 map_sqr=flip[color][sqr];
 			
-			piece_attackers[color] += in_attack_range[pos->king_squares[!color]][sqr] * (pt != PAWN);
-			piece_defenders[color] += in_attack_range[pos->king_squares[color]][sqr] * (pt != PAWN);
+			piece_attackers[color] += (pt != PAWN) * in_attack_range[pos->king_squares[!color]][sqr];
+			piece_defenders[color] += (pt != PAWN) * in_attack_range[pos->king_squares[color]][sqr];
 
 			// can this be fully precomputed somehow?
 			const U64 protectors=PawnControlBB[color][sqr] & pawns[color];
@@ -321,11 +342,6 @@ inline int FlatEvaluate(Position *pos) {
 			switch(pt) {
 			case PAWN:
 				piece_eval = 950;
-				//piece_eval += opening_pawn_map[sqr] * 75
-				//if (gamestate == ENDGAME) {
-				//	piece_eval += endgame_pawn_map[map_sqr] * 75;
-				//} else {
-				//}
 				// bonus for being on good square
 				if (gamestate == ENDGAME) {
 				// 	// greater bonus the fewer pieces there are on the board
@@ -352,28 +368,34 @@ inline int FlatEvaluate(Position *pos) {
 				// bonus if protected by pawns
 				const int protected_bonus_knight = 65;
 				piece_eval += pop_count(protectors) * protected_bonus_knight;
-				// bonus for pieces it attacks
+				// // bonus for pieces it attacks
 				const int attack_bonus = 45;
 				const U64 attacks = precomputed_knight_moves[sqr];
 				piece_eval += pop_count(attacks & pos->colorBB[!color]) * attack_bonus;
 				// penalty for unprotected
 				// this code just dont work lol control isnt in sync
-				// piece_eval -= (get_bit(pos->st->control[color], sqr) == 0) * minor_piece_unprotected_penalty;
+				piece_eval -= (get_bit(pos->st->control[color], sqr) == 0) * minor_piece_unprotected_penalty;
 				// outpost bonus
 				break;
 			case BISHOP:
 				piece_eval = 3150;
-				const U64 att = attacks_bb(BISHOP, sqr, pos->pieceBB[ANY]);
 				pseudo = piece_attacks[BISHOP][sqr];
 				// bonus for pieces it controls
-				piece_eval += (pop_count(att) - 7) * 45;
+				// make this faster
+				{
+					const U64 att = attacks_bb(BISHOP, sqr, pos->pieceBB[ANY]);
+					piece_eval += (pop_count(att) - 7) * 25;
+				}
 				// bonus for pieces it xrays
-				piece_eval += pop_count(pseudo & pos->colorBB[!color]) * 30;
+				piece_eval += pop_count(pseudo & pos->colorBB[!color]) * 45;
 				// bonus if protected by pawn
+				// make this faster
+				{
 				const int protected_bonus_bishop = 75;
 				piece_eval += pop_count(protectors) * protected_bonus_bishop;
+				}
 				// penalty for unprotected
-				//piece_eval -= (!get_bit(pos->st->control[color], sqr)) * minor_piece_unprotected_penalty;
+				piece_eval -= (!get_bit(pos->st->control[color], sqr)) * minor_piece_unprotected_penalty;
 				break;
 			case ROOK:
 				piece_eval = 4900;
@@ -399,6 +421,8 @@ inline int FlatEvaluate(Position *pos) {
 				break;
 			case QUEEN:
 				piece_eval = 9000;
+				break;
+			default:
 				break;
 			}
 			material[color] += piece_eval;
@@ -431,63 +455,65 @@ inline int FlatEvaluate(Position *pos) {
 	for (int file=0; file<8; file++) {
 		const U64 pawns_on_file = fileBB(file) & pos->pieceBB[PAWN];
 		// NOTE this doesnt account for doubled enemy pawns and no protectors in front of king lol
-		if (pop_count(pawns_on_file) == 0) {
+		if (pawns_on_file == 0) {
 			open_files |= fileBB(file);
-		} else if (pop_count(pawns_on_file) == 1) {
+		} else if (!more_than_one(pawns_on_file)) {
 			semi_open_files |= fileBB(file);
 		}
 	}
 
-	// king safety
+	int safety_penalty[2] = {0};
+	// // king safety
 	if (gamestate == OPENING || gamestate == MIDDLEGAME) {
 		if (pos->st->castled & BLACK_CASTLED) {
-			material[BLACK] += 650;
+			material[BLACK] += 450;
 		} else {
 			if ((pos->st->castling_rights & BLACK_CASTLE_KINGSIDE) == 0) {
-				material[BLACK] -= 250;
+				material[BLACK] -= 150;
 			} if ((pos->st->castling_rights ^ BLACK_CASTLE_QUEENSIDE) == 0) {
-				material[BLACK] -= 250;
+				material[BLACK] -= 150;
 			}
 		}
 
 		if (pos->st->castled & WHITE_CASTLED) {
-			material[WHITE] += 650;
+			material[WHITE] += 450;
 		} else {
 			if ((pos->st->castling_rights & WHITE_CASTLE_KINGSIDE) == 0){
-				material[WHITE] -= 250;
+				material[WHITE] -= 150;
 			} if ((pos->st->castling_rights & WHITE_CASTLE_QUEENSIDE) == 0) {
-				material[WHITE] -= 250;
+				material[WHITE] -= 150;
 			}
 		}
-		const int king_semiopen_penalty = 195;
-		const int king_open_penalty = 385;
-		const int king_semiopen_near_penalty = 145;
-		const int king_open_near_penalty = 235;
+		const int king_semiopen_penalty = 155;
+		const int king_open_penalty = 225;
+		const int king_semiopen_near_penalty = 105;
+		const int king_open_near_penalty = 135;
+
 		for (Color color=WHITE; color<=BLACK; color++) {
 			// king on semi open or open file, or semi open or open file next to king
 			if (square_bb(pos->king_squares[color]) & open_files) {
-				material[color] -= king_open_penalty;
+				safety_penalty[color] += king_open_penalty;
 			} else if (square_bb(pos->king_squares[color]) & semi_open_files) {
-				material[color] -= king_semiopen_penalty;
+				safety_penalty[color] += king_semiopen_penalty;
 			}
 			// squares next to king
 			if (pos->king_squares[color]%8 != 0) {
 				U16 left_sqr = pos->king_squares[color]-1;
 				if (get_bit(open_files, left_sqr)) {
-					material[color] -= king_open_near_penalty;
+					safety_penalty[color] += king_open_near_penalty;
 				} else if (get_bit(semi_open_files, left_sqr)) {
-					material[color] -= king_semiopen_near_penalty;
+					safety_penalty[color] += king_semiopen_near_penalty;
 				}
 			} if (pos->king_squares[color]%8 != 7) {
 				U16 right_sqr = pos->king_squares[color]+1;
 				if (get_bit(open_files, right_sqr)) {
-					material[color] -= king_open_near_penalty;
+					safety_penalty[color] += king_open_near_penalty;
 				} else if (get_bit(semi_open_files, right_sqr)) {
-					material[color] -= king_semiopen_near_penalty;
+					safety_penalty[color] += king_semiopen_near_penalty;
 				}
 			}
 		}
-		// pawn shield
+	 	// pawn shield
 		const int pawn_shield_penalty = 175;
 		U64 king_bb_w = square_bb(pos->king_squares[WHITE]);
 		U64 king_bb_b = square_bb(pos->king_squares[BLACK]);
@@ -527,6 +553,10 @@ inline int FlatEvaluate(Position *pos) {
 
 	int white_attack_surplus = piece_attackers[WHITE] - piece_defenders[BLACK];
 	int black_attack_surplus = piece_attackers[BLACK] - piece_defenders[WHITE];
+
+	safety_penalty[WHITE] *= black_attack_surplus;
+	safety_penalty[BLACK] *= white_attack_surplus;
+	
 	material[WHITE] += get_attack_surplus_bonus(white_attack_surplus);
 	material[BLACK] += get_attack_surplus_bonus(black_attack_surplus);
 

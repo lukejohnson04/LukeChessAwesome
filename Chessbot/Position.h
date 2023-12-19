@@ -4,7 +4,7 @@
 #include "Bitboard.h"
 #include "c_array.h"
 #include "Types.h"
-
+#include <inttypes.h>
 
 static inline void AddMove(Moves* moves, U16 move) {
 	moves->moves[moves->count++] = move;
@@ -26,6 +26,7 @@ void DebugMoves(Moves moves);
 
 // Board state linked list
 typedef struct {
+	U64 hash;
 	U64 blockers_for_king[2];
 	U16 king_squares[2];
 	U16 en_passant_square;
@@ -58,7 +59,6 @@ typedef struct {
 	Color turn;
 	
 	U8 board[64];
-	U64 hash;
 
 	U16 halfmove_clock;
 	U16 fullmove_counter;
@@ -67,8 +67,19 @@ typedef struct {
 	PositionState* st;
 
 	U8 piece_count[8*2];
+	int ply;
 } Position;
 
+
+static inline int IsRepitition(Position *position) {
+	int occ=0;
+	for (int ply = position->turn; ply<position->ply; ply += 2) {
+		if (position->st->hash == position->states[ply].hash && ++occ == 2) {
+			return 1;
+		}
+	}
+	return 0;
+}
 
 U64 PositionGetControlBB(Position *position, Color turn);
 
