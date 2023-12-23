@@ -509,29 +509,37 @@ void PositionSwitchTurn(Position *pos) {
 
 
 void PositionMakeNullMove(Position* pos) {
-	PositionSwitchTurn(pos);
-	int ep = pos->st->en_passant_square;
-	if (ep) {
-		pos->st->hash ^= ZHashGetRandEnPassant(ep%8);
-	}
-	PositionState new_state = *pos->st;
-	new_state.en_passant_square = 0;
-	new_state.last_move = MOVE_NULL;
-	new_state.captured = 0;
-	new_state.captured_piece = ANY;
-	new_state.static_eval = -new_state.static_eval;
-	new_state.blockers_for_king[pos->turn] = CalculateBlockers(pos, pos->turn);
+	const int prev_ep = pos->st->en_passant_square;
+	const int prev_static_eval = pos->st->static_eval;
+	
 	pos->st++;
-	*pos->st = new_state;
+	*pos->st = *(pos->st-1);
+
+
+	if (prev_ep) {
+		pos->st->hash ^= ZHashGetRandEnPassant(prev_ep%8);
+		pos->st->en_passant_square = 0;
+	}
+	pos->st->captured = 0;
+	pos->st->captured_piece = ANY;
+	pos->st->is_check = 0;
+	pos->st->last_move = MOVE_NULL;
+	pos->st->static_eval = prev_static_eval == EVAL_NONE ? EVAL_NONE : -prev_static_eval;
+
+	PositionSwitchTurn(pos);
+	pos->st->blockers_for_king[pos->turn] = CalculateBlockers(pos, pos->turn);
+
+	pos->ply++;
 }
 
 
 void PositionUnmakeNullMove(Position* pos) {
 	PositionSwitchTurn(pos);
 	pos->st--;
-	if (pos->st->en_passant_square) {
-		pos->st->hash ^= ZHashGetRandEnPassant(pos->st->en_passant_square);
-	}	
+	pos->ply--;
+	// if (pos->st->en_passant_square) {
+	// 	pos->st->hash ^= ZHashGetRandEnPassant(pos->st->en_passant_square);
+	// }
 }
 
 void PositionMakeMove(Position* pos, U16 move) {

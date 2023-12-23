@@ -57,7 +57,7 @@ inline Position *GetSearchPosition() {
 
 static inline int score_move(U16 move, U16 prev_best);
 static inline void quicksort(move_order_node* scores, Moves *moves, int first, int last);
-static inline int Search(int alpha, int beta, int depth, int pvNode);
+static inline int Search(int alpha, int beta, int depth);
 static void OrderMoves(Moves* moves, U16 prev_best);
 static int ply;
 
@@ -148,10 +148,7 @@ inline void IterativeDeepSearch(U32 white_time_ms, U32 black_time_ms) {
 	if (pos.st->last_move && pos.st->last_move == pv_table[0][1]) {
 		time_max /= 1.5;
 	}
-
-	//time_max = 2000;
-
-	int target_depth = 10;
+	int target_depth = 24;
 	int alpha = -INF;
 	int beta = INF;
 	start = clock();
@@ -173,7 +170,7 @@ inline void IterativeDeepSearch(U32 white_time_ms, U32 black_time_ms) {
 		alpha = -INF;
 		beta = INF;
 		// prev_move = best_move;
-	 	eval = Search(alpha, beta, depth, 1);
+	 	eval = Search(alpha, beta, depth);
 
 		if (eval >= INF_FLOOR) {
 			printf("Found mate in %d\n", (INF - eval)/2);
@@ -254,6 +251,7 @@ inline void IterativeDeepSearch(U32 white_time_ms, U32 black_time_ms) {
 
 static inline int score_move(U16 move, U16 prev_best) {
 	// if its primary variation put it first
+	assert(move != MOVE_NONE);
 	if (move == prev_best) {
 		return INF;
 	}
@@ -399,7 +397,7 @@ static inline int read_hash_entry(TT_Entry *previous_results, int *alpha, int *b
 	return EVAL_NONE;
 }
 
-static inline int Quiescence(int alpha, int beta, int pvNode, int depth) {
+static inline int Quiescence(int alpha, int beta, int depth) {
 	int best_eval=pos.st->static_eval;
 	if (best_eval == EVAL_NONE) {
 		pos.st->static_eval = best_eval = FlatEvaluate(&pos);
@@ -512,7 +510,7 @@ static inline int Quiescence(int alpha, int beta, int pvNode, int depth) {
 		// }
 		PositionMakeMove(&pos, move);
 		ply++;
-		int eval = -Quiescence(-beta, -alpha, pvNode, depth+1);
+		int eval = -Quiescence(-beta, -alpha, depth+1);
 		PositionUnmakeMove(&pos);
 		ply--;
 		if (eval > best_eval) {
@@ -529,22 +527,25 @@ static inline int Quiescence(int alpha, int beta, int pvNode, int depth) {
 	return best_eval;
 }
 
-static inline int Search(int alpha, int beta, int depth, int pvNode) {
+static inline int Search(int alpha, int beta, int depth) {
+	check_time();
+	if (stopped) {
+		return 0;
+	}
+
 	assert(alpha < beta);
 	if (depth <= 0) {
-		return Quiescence(alpha, beta, pvNode, 0);
+		return Quiescence(alpha, beta, 0);
 	}
+
 
 	int new_depth = DEPTH_NONE;
 	U16 best_move = MOVE_NONE;
 	int best_eval = -INF;
 	int storePV=0;
 	
-	if (!ply) {
-		pvNode = 1;
-	} else {
-		pvNode = (alpha == beta-1) ? 0 : 1;
-	}
+	int zwSearch = (beta-alpha <= 1);
+
 	// retrieve hash table entry
 	TT_Entry *tte = TT_GetEntry(pos.st->hash);
 	if (tte) {
@@ -581,6 +582,21 @@ static inline int Search(int alpha, int beta, int depth, int pvNode) {
 		}
 	}
 
+	if (gs != ENDGAME && depth >= NULL_PRUNE_DEPTH && pos.st->is_check == 0 && ply && zwSearch == 0) {
+		PositionMakeNullMove(&pos);
+		ply++;
+		int R = 2;
+		int null_eval = -Search(-beta, -beta+1, depth-1-R);
+		PositionUnmakeNullMove(&pos);
+		ply--;
+		if (stopped) {
+			return 0;
+		}
+		if (null_eval >= beta) {
+			return beta;
+		}
+	}
+
 	// movegen
 	Moves moves = PositionGenerateMoves(&pos, pos.turn, MOVE_TYPE_NORMAL);
 	if (moves.count == 0) {
@@ -602,12 +618,16 @@ static inline int Search(int alpha, int beta, int depth, int pvNode) {
 
 		PositionMakeMove(&pos, move);
 		ply++;
-		score = -Search(-beta, -alpha, new_depth, pvNode);
+		score = -Search(-beta, -alpha, new_depth);
 		// do a full search on:
 		// 1. the first move in pv node
 		// 2. pv nodes that fail high on the zero window
 		PositionUnmakeMove(&pos);
 		ply--;
+
+		if (stopped) {
+			return 0;
+		}
 		
 		if (score > best_eval) {
 			best_eval = score;
@@ -645,7 +665,7 @@ static inline int Search(int alpha, int beta, int depth, int pvNode) {
 	// TT_SetEntry(pos.st->hash, best_eval, best_move, depth, nt, pos.st->static_eval);
 	//int is_pv = (nt == BOUND_EXACT && pvNode && best_move != MOVE_NONE) ? 1 : 0;
 	//if (nt == BOUND_EXACT && pvNode) {
-	if (storePV) {
+	if (storePV && !zwSearch) {
 		//assert(best_move != MOVE_NONE);
 		//assert(IsMoveLegal(&pos, best_move));
 		TT_Entry new_entry = CreateTTEntry(pos.st->hash, best_move, best_eval, (U8)depth, pos.st->static_eval, BOUND_EXACT, 1, search_depth);
@@ -657,7 +677,8 @@ static inline int Search(int alpha, int beta, int depth, int pvNode) {
 		} else {
 			nt = BOUND_LOW;
 		}
-		assert(best_move != MOVE_NONE);
+		// don't store move for zero window fail lows
+		//assert(zwSearch || best_move != MOVE_NONE);
 		TT_Entry new_entry = CreateTTEntry(pos.st->hash, best_move, best_eval, (U8)depth, pos.st->static_eval, nt, 0, search_depth);
 		TT_SetEntry(new_entry);
 	}

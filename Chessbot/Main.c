@@ -196,6 +196,8 @@ int main() {
 
 	Position position;
 
+	PositionLoadFen(GetSearchPosition(), startpos_fen);
+	
 	while (true) {
 		if (fgets(input, sizeof(input), stdin) == NULL) {
 			break;
@@ -235,6 +237,12 @@ int main() {
 			DebugOutputPosition(GetSearchPosition());
 			fflush(stdout);
 		} else if (strncmp(it, "go", 2) == 0) {
+			if (*(it+1) != ' ') {
+				// default search
+				go(60000, 60000);
+				fflush(stdout);
+				continue;
+			}
 			it += 3;
 			// get white time
 			it += 6;
