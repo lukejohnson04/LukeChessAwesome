@@ -15,7 +15,17 @@
 #define PIECE_COUNT 7
 #define COLOR_CT 2
 
-#define NULL_MOVE 0
+#define MOVE_NULL 65
+#define MOVE_NONE 0
+#define DEPTH_NONE 0
+#define MAX_DEPTH 250
+
+#define EVAL_NONE 10000000
+#define INF 9999999
+#define INF_FLOOR (9999999 - MAX_DEPTH)
+
+
+
 
 
 // first 12 bits are from and to in a move
@@ -93,5 +103,16 @@ typedef struct {
 	int count;
 } Moves;
 
+typedef enum {
+	MOVE_TYPE_CAPTURE,
+	MOVE_TYPE_EVASION,
+	MOVE_TYPE_CHECK,
+	MOVE_TYPE_NORMAL
+} MoveType;
 
 void BestMoveOutput(U16 best_move);
+
+// ply is depth from root
+static inline int eval_mated_in(int ply) {
+	return -INF + 1 + ply;
+}

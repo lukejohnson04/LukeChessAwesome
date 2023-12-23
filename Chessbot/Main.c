@@ -127,52 +127,54 @@ inline char debug_lsb(U64 bb) {
 
 void hash_test_move_sequence(Position *position, Moves moves) {
 	U64 start_hash = position->st->hash;
-	TT_Entry te = CreateTTEntry(position->st->hash, 0, 0, 0, ALL_NODE);
-	TT_SetEntry(te);
-	for (int i=0; i<moves.count; i++) {
-		PositionMakeMove(position, moves.moves[i]);
-		te = CreateTTEntry(position->st->hash, moves.moves[i], 0, 0, ALL_NODE);
-		TT_SetEntry(te);
+	DebugOutputPosition(position);
+	for (int ind=0; ind<moves.count; ind++) {
+		PositionMakeMove(position, moves.moves[ind]);
+		DebugOutputPosition(position);
 	}
-	for (int i=0; i<moves.count; i++) {
+	printf("Unmake start\n");
+	for (int ind=0; ind<moves.count; ind++) {
 		PositionUnmakeMove(position);
-		if (!TT_PositionSeenBefore(position->st->hash)) {
-			printf("Error! position not seen before after move %d\n", i);
-		}
+		DebugOutputPosition(position);
 	}
-	U64 comp_hash = position->st->hash;
-	if (start_hash == comp_hash) {
-		printf("Success!\n");
-	} else {
-		printf("Error!\n");
+	DebugOutputPosition(position);
+	if (position->st->hash != start_hash) {
+		printf("Grave error!\n");
 	}
 }
 
 
 void debug(Position *position) {
-	PositionInitStartPos(position);
-	PositionMakeMove(position, CreateMove(e2,e4));
-	PositionMakeMove(position, CreateMove(g1,f3));
-	PositionMakeMove(position, CreateMove(g8,f6));
-	PositionMakeMove(position, CreateMove(f3,g1));
-	PositionMakeMove(position, CreateMove(f6,g8));
-	PositionMakeMove(position, CreateMove(g1,f3));
-	PositionMakeMove(position, CreateMove(g8,f6));
-	PositionMakeMove(position, CreateMove(f3,g1));
-	PositionMakeMove(position, CreateMove(f6,g8));
-	int is_rep = IsRepitition(position);
-	printf("is repitition: %d\n", is_rep);
-	printf("ply: %d\n", position->ply);
+	Moves moves;
+	moves.count=0;
+	AddMove(&moves, CreateMove(e2, e4));
+	AddMove(&moves, CreateMove(e7, e5));
+	AddMove(&moves, CreateMove(g8, f6));
+	hash_test_move_sequence(position, moves);
+	// Moves normal;
+	// Moves captures;
+	// normal = PositionGenerateMoves(position, position->turn, MOVE_TYPE_NORMAL);
+	// captures = PositionGenerateMoves(position, position->turn, MOVE_TYPE_CAPTURE);
+	// int normal_count=0;
+	// for (int ind=0; ind<normal.count; ind++) {
+	// 	U16 move = normal.moves[ind];
+	// 	if (PositionGetPiece(position, to_sqr(move)) != ANY || get_special_type(move) == EN_PASSANT) {
+	// 		normal_count++;
+	// 	}
+	// }
+	// DebugOutputPosition(position);
+	// printf("Normal Generator: %d\n", normal_count);
+	// printf("Captures Generator: %d\n", captures.count);
 }
 
 
-void go(Position *position, U32 white_time_ms, U32 black_time_ms) {
+void go(U32 white_time_ms, U32 black_time_ms) {
 	//if (moves <= 7) {
 	//	depth -= 1;
 	//}
-	DebugOutputPosition(position);
+	DebugOutputPosition(GetSearchPosition());
 	//MoveEntry head = NegaMax(&position, depth, position.turn == WHITE ? 1 : 0, -INF, INF, 2);
-	IterativeDeepSearch(position, white_time_ms, black_time_ms);
+	IterativeDeepSearch(white_time_ms, black_time_ms);
 }
 
 void static_evaluate(Position *position) {
@@ -216,10 +218,10 @@ int main() {
 			it += 9;
 			if (strncmp(it, "startpos", 8) == 0) {
 				it += 9;
-				PositionLoadFen(&position, startpos_fen);
+				PositionLoadFen(GetSearchPosition(), startpos_fen);
 			} else if (strncmp(it, "fen", 3) == 0) {
 				it += 4;
-				PositionLoadFen(&position, it);
+				PositionLoadFen(GetSearchPosition(), it);
 				while (*it != 'm' && *it != '\n' && *it != '\0') {
 					it++;
 				} 
@@ -227,9 +229,10 @@ int main() {
 				continue;
 			} if (strncmp(it, "moves", 5) == 0) {
 				it += 6;
-				ReadMoves(&position, it);
+				ReadMoves(GetSearchPosition(), it);
 			}
 			//go(&position);
+			DebugOutputPosition(GetSearchPosition());
 			fflush(stdout);
 		} else if (strncmp(it, "go", 2) == 0) {
 			it += 3;
@@ -248,7 +251,7 @@ int main() {
 				black_time_ms += (*it) - '0';
 				it++;
 			}
-			go(&position, white_time_ms, black_time_ms);
+			go(white_time_ms, black_time_ms);
 			fflush(stdout);
 		} else if (strncmp(it, "debug", 5) == 0) {
 			it += 6;
@@ -268,8 +271,8 @@ int main() {
 				it += 6;
 				ReadMoves(&position, it);
 			}
-			SearchDebug(&position);
-			//debug(&position);
+			
+			debug(&position);
 			// continue;
 			// PositionLoadFen(&position, it);
 
@@ -347,20 +350,21 @@ int main() {
 			int divide = 0;
 			if (divide) {
 				U64 total = 0ULL;
-				Moves moves = PositionGenerateMoves(&position, position.turn);
+				// PositionMakeMove(&position, CreateMove(e2,e4));
+				Moves moves = PositionGenerateMoves(&position, position.turn, MOVE_TYPE_NORMAL);
 				//PositionRemoveIllegalMoves(&position, &moves);
 				for (int i = 0; i < moves.count; i++) {
 					U16 move = moves.moves[i];
 					PositionMakeMove(&position, move);
 
-					U64 cnt = Perft(&position, depth - 1, 0);
+					U64 cnt = Perft(&position, depth - 1, 0, MOVE_TYPE_CAPTURE);
 					PositionUnmakeMove(&position);
 					total += cnt;
 					printf("%c%d%c%d: %lld\n", file_char(from_sqr(move)), -(from_sqr(move)/8)+8, file_char(to_sqr(move)), -(to_sqr(move) / 8) + 8, cnt);
 				}
 				printf("\nNodes searched: %lld\n", total);
 			} else {
-				Perft(&position, depth, 1);
+				Perft(&position, depth, 1, MOVE_TYPE_CAPTURE);
 			}
 		}
 	}

@@ -2,6 +2,7 @@
 #include "Magic.h"
 #include <stdlib.h>
 #include <time.h>
+#include "xoshiro256plusplus.h"
 
 
 // reminder: need to subtract 1 when indexing because we don't

@@ -10,7 +10,7 @@ BUILD_TYPE ?= release
 
 # Flags for different build types
 CFLAGS_common = -Wall -Wextra
-CFLAGS_debug = $(CFLAGS_common) -g
+CFLAGS_debug = $(CFLAGS_common) -g -fsanitize=undefined
 CFLAGS_asan = $(CFLAGS_common) -fsanitize=address -fno-omit-frame-pointer -Wno-format-security
 CFLAGS_profile = $(CFLAGS_common) -O2 -march=native -g -flto
 CFLAGS_release = $(CFLAGS_common) -O3 -march=native -s -flto

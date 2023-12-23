@@ -13,55 +13,74 @@ static U64 checkmates = 0ULL;
 static U64 stalemates = 0ULL;
 
 
-static U64 helper(Position* pos, int depth) {
+static U64 helper(Position* pos, int depth, MoveType type) {
 	U64 nodes = 0ULL;
-	Moves moves = PositionGenerateMoves(pos, pos->turn);
-#ifdef debug
-	if (depth == 0) {
-		if (moves.count == 0) {
-			if (pos->st->is_check) {
-				checkmates++;
-			} else {
-				stalemates++;
-			}
-		}
-		if (pos->st->is_check) {
-			checks++;
-			if (pos->st->is_check == 2) {
-				double_checks++;
-			}
-		}
-		U16 special = get_special_type(pos->st->last_move);
-		if (special == EN_PASSANT) {
-			en_passant++;
-		} if (pos->st->captured) {
-			captures++;
-		}
-		if (special == CASTLING) {
-			castles++;
-		}
-		if (special == PROMOTION) {
-			promotions++;
-		}
-		return 1ULL;
-#else
+	Moves moves = PositionGenerateMoves(pos, pos->turn, MOVE_TYPE_NORMAL);
+	// if (depth == 0) {
+	// 	if (moves.count == 0) {
+	// 		if (pos->st->is_check) {
+	// 			checkmates++;
+	// 		} else {
+	// 			stalemates++;
+	// 		}
+	// 	}
+	// 	if (pos->st->is_check) {
+	// 		checks++;
+	// 		if (pos->st->is_check == 2) {
+	// 			double_checks++;
+	// 		}
+	// 	}
+	// 	U16 special = get_special_type(pos->st->last_move);
+	// 	if (special == EN_PASSANT) {
+	// 		en_passant++;
+	// 	}// if (pos->st->captured) {
+	// 	//	captures++;
+	// 	//}
+	// 	if (special == CASTLING) {
+	// 		castles++;
+	// 	}
+	// 	if (special == PROMOTION) {
+	// 		promotions++;
+	// 	}
+	// 	return 1ULL;
+	// }
 	if (depth == 1) {
-		return moves.count;
-#endif
+		Moves special = PositionGenerateMoves(pos, pos->turn, type);
+		if (pos->st->is_check) {
+			for (int ind=0; ind<special.count; ind++) {
+				U16 move = special.moves[ind];
+				if (PositionGetPiece(pos, to_sqr(move)) == ANY && get_special_type(move) != EN_PASSANT) {
+					RemoveMove(&special, ind);
+					ind--;
+				}
+			}
+		}
+		// if (cnt != special.count) {
+		// 	DebugOutputPosition(pos);
+		// 	printf("Error! Mismatch. Normal move gen generated %d captures. Captures only generated %d captures.\n", cnt, special.count);
+		// 	printf("Normal Moves:\n");
+		// 	DebugMoves(moves);
+		// 	printf("\nSpecial Moves:\n");
+		// 	DebugMoves(special);
+		// 	exit(0);
+		// }
+		return special.count;
+		//captures+=m_captures.count;
+		// return moves.count;
 	}
 	
 	for (int i = 0; i < moves.count; i++) {
 		U16 move = moves.moves[i];
 		// only count special params on leaf nodes
 		PositionMakeMove(pos, move);
-		nodes += helper(pos, depth - 1);
+		nodes += helper(pos, depth - 1, type);
 		PositionUnmakeMove(pos);
 	}
 	return nodes;
 }
 
 
-U64 Perft(Position *pos, int depth, int output) {
+U64 Perft(Position *pos, int depth, int output, MoveType type) {
 	captures = 0ULL;
 	en_passant = 0ULL;
 	castles = 0ULL;
@@ -71,7 +90,7 @@ U64 Perft(Position *pos, int depth, int output) {
 	checkmates = 0ULL;
 	stalemates = 0ULL;
 
-	U64 total = helper(pos, depth);
+	U64 total = helper(pos, depth, type);
 
 	if (output) {
 		printf("Captures:			%lld\n", captures);

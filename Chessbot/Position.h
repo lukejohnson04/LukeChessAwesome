@@ -27,6 +27,7 @@ void DebugMoves(Moves moves);
 // Board state linked list
 typedef struct {
 	U64 hash;
+	U64 hash_pawns;
 	U64 blockers_for_king[2];
 	U16 king_squares[2];
 	U16 en_passant_square;
@@ -39,12 +40,14 @@ typedef struct {
 	int castled;
 	U64 control[2];
 	int flag_generated_control[2];
+	int static_eval;
 } PositionState;
 
 
 static inline PositionState MakeState() {
 	PositionState st;
 	memset(&st, 0, sizeof(PositionState));
+	st.static_eval = EVAL_NONE;
 	return st;
 }
 
@@ -59,12 +62,11 @@ typedef struct {
 	Color turn;
 	
 	U8 board[64];
+	PositionState states[512];
+	PositionState* st;
 
 	U16 halfmove_clock;
 	U16 fullmove_counter;
-
-	PositionState states[512];
-	PositionState* st;
 
 	U8 piece_count[8*2];
 	int ply;
@@ -74,8 +76,11 @@ typedef struct {
 static inline int IsRepitition(Position *position) {
 	int occ=0;
 	for (int ply = position->turn; ply<position->ply; ply += 2) {
-		if (position->st->hash == position->states[ply].hash && ++occ == 2) {
-			return 1;
+		if (position->st->hash == position->states[ply].hash) {
+			occ++;
+			if (occ == 2) {
+				return 1;
+			}
 		}
 	}
 	return 0;
@@ -98,11 +103,13 @@ void PositionLoadFen(Position* pos, const char* fen);
 
 void GenerateKnightMoves(Position* position, U16 piece_pos, Color turn, Moves* moves);
 
-Moves PositionGenerateMoves(Position* position, Color turn);
+Moves PositionGenerateMoves(Position* position, Color turn, MoveType type);
 void PositionRemoveIllegalMoves(Position* position, Moves* moves);
 int PositionIsCheck(Position* position, Color turn);
 void PositionMakeMove(Position* pos, U16 move);
 void PositionUnmakeMove(Position* pos);
+void PositionMakeNullMove(Position* pos);
+void PositionUnmakeNullMove(Position* pos);
 
 
 void DebugOutputPosition(Position *pos);
