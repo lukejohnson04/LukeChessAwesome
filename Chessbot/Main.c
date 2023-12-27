@@ -194,9 +194,10 @@ int main() {
 	EvalSystemInit();
 	SearchSystemInit();
 
-	Position position;
+	Position debug_position;
 
 	PositionLoadFen(GetSearchPosition(), startpos_fen);
+	PositionLoadFen(&debug_position, startpos_fen);
 	
 	while (true) {
 		if (fgets(input, sizeof(input), stdin) == NULL) {
@@ -237,12 +238,12 @@ int main() {
 			DebugOutputPosition(GetSearchPosition());
 			fflush(stdout);
 		} else if (strncmp(it, "go", 2) == 0) {
-			if (*(it+1) != ' ') {
-				// default search
-				go(60000, 60000);
-				fflush(stdout);
-				continue;
-			}
+			// if (*(it+2) != ' ') {
+			// 	// default search
+			// 	go(60000, 60000);
+			// 	fflush(stdout);
+			// 	continue;
+			// }
 			it += 3;
 			// get white time
 			it += 6;
@@ -261,14 +262,26 @@ int main() {
 			}
 			go(white_time_ms, black_time_ms);
 			fflush(stdout);
+		} else if (strncmp(it, "staticeval", 10) == 0) {
+			it += 11;
+			U16 from_col = it[0] - 'a';
+			U16 from_row = -(it[1] - '8');
+			U16 from = from_row * 8 + from_col;
+			U16 to_col = it[2] - 'a';
+			U16 to_row = -(it[3] - '8');
+			U16 to = to_row * 8 + to_col;
+			
+			U16 move = CreateMove(from, to);
+			int see = StaticExchangeEvaluation(GetSearchPosition(), move, GetSearchPosition()->turn);
+			printf("Static exchange evaluation: %d\n", see);
 		} else if (strncmp(it, "debug", 5) == 0) {
 			it += 6;
 			if (strncmp(it, "startpos", 8) == 0) {
 				it += 9;
-				PositionLoadFen(&position, startpos_fen);
+				PositionLoadFen(&debug_position, startpos_fen);
 			} else if (strncmp(it, "fen", 3) == 0) {
 				it += 4;
-				PositionLoadFen(&position, it);
+				PositionLoadFen(&debug_position, it);
 				while (*it != 'm' && *it != '\n' && *it != '\0') {
 					it++;
 				} 
@@ -277,10 +290,14 @@ int main() {
 			}
 			if (strncmp(it, "moves", 5) == 0) {
 				it += 6;
-				ReadMoves(&position, it);
+				ReadMoves(&debug_position, it);
 			}
-			
-			debug(&position);
+			Moves moves;
+			moves.count=0; 
+			//DebugOutputBB(debug_position.st->blockers_for_king[debug_position.turn]);
+			//Moves moves = PositionGenerateMoves(&debug_position,debug_position.turn,MOVE_TYPE_NORMAL);
+			//DebugMoves(moves);
+			//debug(&debug_position);
 			// continue;
 			// PositionLoadFen(&position, it);
 
@@ -296,10 +313,10 @@ int main() {
 			it += 5;
 			if (strncmp(it, "startpos", 8) == 0) {
 				it += 9;
-				PositionLoadFen(&position, startpos_fen);
+				PositionLoadFen(&debug_position, startpos_fen);
 			} else if (strncmp(it, "fen", 3) == 0) {
 				it += 4;
-				PositionLoadFen(&position, it);
+				PositionLoadFen(&debug_position, it);
 				while (*it != 'm' && *it != '\n' && *it != '\0') {
 					it++;
 				} 
@@ -308,9 +325,9 @@ int main() {
 			}
 			if (strncmp(it, "moves", 5) == 0) {
 				it += 6;
-				ReadMoves(&position, it);
+				ReadMoves(&debug_position, it);
 			}
-			static_evaluate(&position);
+			static_evaluate(&debug_position);
 		}
 		else if (strncmp(it, "perft", word.len) == 0) {
 			int depth = 0;
@@ -343,7 +360,9 @@ int main() {
 			const char *fens[10] = {startpos_fen, pos2_fen, pos3_fen, pos4_fen, pos5_fen, pos6_fen, end_fen};
 #ifdef _DEBUG
 #endif
-			PositionLoadFen(&position, fens[fen_num]);
+			if (fen_num) {
+			 	PositionLoadFen(GetSearchPosition(), fens[fen_num]);
+			}
 			// PositionMakeMove(&position, CreateMove(e2, e4));
 			// PositionMakeMove(&position, CreateMove(a7, a6));
 			// PositionMakeMove(&position, CreateMove(f1, b5));
@@ -355,24 +374,24 @@ int main() {
 			// PositionMakeMove(&position, CreateMove(d1,c2));
 			// PositionMakeMove(&position, CreateMove(a3,e3));
 			
-			int divide = 0;
+			int divide = 1;
 			if (divide) {
 				U64 total = 0ULL;
 				// PositionMakeMove(&position, CreateMove(e2,e4));
-				Moves moves = PositionGenerateMoves(&position, position.turn, MOVE_TYPE_NORMAL);
+				Moves moves = PositionGenerateMoves(GetSearchPosition(), GetSearchPosition()->turn, MOVE_TYPE_NORMAL);
 				//PositionRemoveIllegalMoves(&position, &moves);
 				for (int i = 0; i < moves.count; i++) {
 					U16 move = moves.moves[i];
-					PositionMakeMove(&position, move);
+					PositionMakeMove(GetSearchPosition(), move);
 
-					U64 cnt = Perft(&position, depth - 1, 0, MOVE_TYPE_CAPTURE);
-					PositionUnmakeMove(&position);
+					U64 cnt = Perft(GetSearchPosition(), depth - 1, 0, MOVE_TYPE_CAPTURE);
+					PositionUnmakeMove(GetSearchPosition());
 					total += cnt;
 					printf("%c%d%c%d: %lld\n", file_char(from_sqr(move)), -(from_sqr(move)/8)+8, file_char(to_sqr(move)), -(to_sqr(move) / 8) + 8, cnt);
 				}
 				printf("\nNodes searched: %lld\n", total);
 			} else {
-				Perft(&position, depth, 1, MOVE_TYPE_CAPTURE);
+				Perft(GetSearchPosition(), depth, 1, MOVE_TYPE_CAPTURE);
 			}
 		}
 	}

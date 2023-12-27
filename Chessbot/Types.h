@@ -11,6 +11,7 @@
 #define SQUARES 64
 
 #define PIECE_NONE 0
+#define SQUARE_NONE 65
 
 #define PIECE_COUNT 7
 #define COLOR_CT 2

@@ -390,12 +390,57 @@ void GenMagicNumbers() {
 }
 
 
+static void InitPieceAttacks(int sqr) {
+	const int rank = sqr / 8;
+	const int file = sqr % 8;
+	
+	// pawns
+	U64 white_control = 0ULL;
+	U64 black_control = 0ULL;
+	if (rank < 6) {
+		if (file < 7) {
+			set_bit(white_control, sqr + 9);
+		} if (file > 0) {
+			set_bit(white_control, sqr + 7);
+		}
+	} if (rank > 1) {
+		if (file < 7) {
+			set_bit(black_control, sqr - 7);
+		} if (file > 0) {
+			set_bit(black_control, sqr - 9);
+		}
+	}
+	PawnControlBB[WHITE][sqr] = white_control;
+	PawnControlBB[BLACK][sqr] = black_control;
+
+	// knight
+	U64 knight_moves = 0ULL;
+	U64 knight_pos = 1ULL << sqr;
+	if ((knight_pos >> 17) & not_h_file) knight_moves |= (knight_pos >> 17);
+	if ((knight_pos >> 15) & not_a_file) knight_moves |= (knight_pos >> 15);
+	if ((knight_pos >> 10) & not_hg_file) knight_moves |= (knight_pos >> 10);
+	if ((knight_pos >> 6) & not_ab_file) knight_moves |= (knight_pos >> 6);
+	if ((knight_pos << 17) & not_a_file) knight_moves |= (knight_pos << 17);
+	if ((knight_pos << 15) & not_h_file) knight_moves |= (knight_pos << 15);
+	if ((knight_pos << 10) & not_ab_file) knight_moves |= (knight_pos << 10);
+	if ((knight_pos << 6) & not_hg_file) knight_moves |= (knight_pos << 6);
+
+	piece_attacks[KNIGHT][sqr] = knight_moves;
+
+	// Rook
+	piece_attacks[ROOK][sqr] = rankBB(rank) ^ fileBB(file);
+
+	// King
+	piece_attacks[KING][sqr] = GenKingAttacksBB(square_bb(sqr));
+}
 
 
 void MagicInit() {
 	for (U16 sqr = a8; sqr <= h1; sqr++) {
 		bishop_pseudo_attacks[sqr] = bishop_occupancy(sqr);
 		rook_pseudo_attacks[sqr] = rook_occupancy(sqr);
+		// initialize piece attacks
+		InitPieceAttacks(sqr);
 	}
 	// init sliding pieces
 	// rook first
@@ -420,5 +465,37 @@ void MagicInit() {
 			int magic_index = (int)((occupancy * bishop_magic[sqr]) >> (64 - bishop_relevant_bits));
 			bishop_attacks[sqr*512 + magic_index] = gen_attacks_bishop(sqr, occupancy);
 		}
+	}
+}
+
+inline U64 get_bishop_attacks(U16 sqr, U64 occupancy) {
+	// if we do this we get just the subset / raw data of occupiers
+	occupancy &= bishop_pseudo_attacks[sqr];
+	// remember to get the index its the occupancy
+	occupancy *= bishop_magic[sqr];
+	occupancy >>= (64 - bishop_occupancy_table[sqr]);
+	return bishop_attacks[sqr * 512 + occupancy];
+}
+
+
+inline U64 get_rook_attacks(U16 sqr, U64 occupancy) {
+	// if we do this we get just the subset / raw data of occupiers
+	occupancy &= rook_pseudo_attacks[sqr];
+	// remember to get the index its the occupancy
+	occupancy *= rook_magic[sqr];
+	occupancy >>= (64 - rook_occupancy_table[sqr]);
+	return rook_attacks[sqr * 4096 + occupancy];
+}
+
+inline U64 attacks_bb(PieceType pt, U16 square, U64 occupied) {
+	switch(pt) {
+	case ROOK:
+		return get_rook_attacks(square, occupied);
+	case BISHOP:
+		return get_bishop_attacks(square, occupied);
+	case QUEEN:
+		return attacks_bb(ROOK, square, occupied) | attacks_bb(BISHOP, square, occupied);
+	default:
+		return piece_attacks[pt][square];
 	}
 }

@@ -90,6 +90,7 @@ U64 PositionGetControlBB(Position *position, Color turn);
 
 U64 Pieces(Position *position, PieceType pt, Color color);
 
+U64 attackers_to_col(Position* position, U16 target, U64 occupied, Color color);
 U64 attackers_to(Position* position, U16 target, U64 occupied);
 
 int does_piece_attack_square(Position* position, PieceType pt, U16 piece_pos, U16 target);
@@ -145,7 +146,6 @@ U64 CalculateBlockers(Position* pos, Color color);
 int aligned(U16 sq1, U16 sq2);
 
 extern char num_squares_to_edge[64][8];
-extern char knight_control_map[64];
 extern U64 BetweenBB[64][64];
 extern U64 piece_attacks[7][64];
 extern U64 PawnControlBB[2][64];
@@ -154,8 +154,8 @@ extern const char startpos_fen[];
 //extern char bishop_control_map[64];
 //extern char queen_control_map[64];
 
-extern U64 precomputed_knight_moves[64];
-
 U64 IncrementHash(Position* pos, U64 hash, U16 move);
 
 int IsPseudoLegal(Position *position, U16 move);
+
+int StaticExchangeEvaluation(Position *pos, U16 move, Color turn);

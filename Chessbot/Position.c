@@ -17,8 +17,6 @@ const int directions[8] = {
 };
 
 
-U64 precomputed_knight_moves[64];
-
 #define CAPTURE_PAWN 1
 #define CAPTURE_KNIGHT 2
 #define CAPTURE_BISHOP 3
@@ -27,7 +25,6 @@ U64 precomputed_knight_moves[64];
 
 
 char num_squares_to_edge[64][8];
-char knight_control_map[64];
 
 U64 LineBB[64][64];
 U64 BetweenBB[64][64];
@@ -206,48 +203,6 @@ void PositionSystemInit() {
 			num_squares_to_edge[sqr][6] = MIN(up, right);
 			num_squares_to_edge[sqr][7] = MIN(down, left);
 
-			// knight
-			U64 knight_moves = 0ULL;
-			U64 knight_pos = 1ULL << sqr;
-			if ((knight_pos >> 17) & not_h_file) knight_moves |= (knight_pos >> 17);
-			if ((knight_pos >> 15) & not_a_file) knight_moves |= (knight_pos >> 15);
-			if ((knight_pos >> 10) & not_hg_file) knight_moves |= (knight_pos >> 10);
-			if ((knight_pos >> 6) & not_ab_file) knight_moves |= (knight_pos >> 6);
-			
-			if ((knight_pos << 17) & not_a_file) knight_moves |= (knight_pos << 17);
-			if ((knight_pos << 15) & not_h_file) knight_moves |= (knight_pos << 15);
-			if ((knight_pos << 10) & not_ab_file) knight_moves |= (knight_pos << 10);
-			if ((knight_pos << 6) & not_hg_file) knight_moves |= (knight_pos << 6);
-
-			precomputed_knight_moves[sqr] = knight_moves;
-			piece_attacks[KNIGHT][sqr] = knight_moves;
-
-			// how many squares are you controlling?
-			knight_control_map[sqr] = (char)pop_count(knight_moves);
-
-			// generate which squares a pawn can be on to control this square
-
-			U64 white_control = 0ULL;
-			U64 black_control = 0ULL;
-			if (rank < 6) {
-				if (file < 7) {
-					set_bit(white_control, sqr + 9);
-				} if (file > 0) {
-					set_bit(white_control, sqr + 7);
-				}
-			} if (rank > 1) {
-				if (file < 7) {
-					set_bit(black_control, sqr - 7);
-				} if (file > 0) {
-					set_bit(black_control, sqr - 9);
-				}
-			}
-			PawnControlBB[WHITE][sqr] = white_control;
-			PawnControlBB[BLACK][sqr] = black_control;
-			
-			// Rook
-			piece_attacks[ROOK][sqr] = rankBB(rank) ^ fileBB(file);
-
 			// bishop
 			// lazy for now lol this can be improved
 			U64 bishop_att = 0ULL;
@@ -262,10 +217,6 @@ void PositionSystemInit() {
 			piece_attacks[BISHOP][sqr] = bishop_att;
 			// queen is just rook + bishop
 			piece_attacks[QUEEN][sqr] = piece_attacks[ROOK][sqr] | bishop_att;
-
-
-			// King
-			piece_attacks[KING][sqr] = GenKingAttacksBB(square_bb(sqr));
 		}
 	}
 
@@ -288,7 +239,7 @@ void PositionSystemInit() {
 			line_bb |= square_bb(sq1) | square_bb(sq2);
 			LineBB[sq1][sq2] = line_bb;
 			BetweenBB[sq1][sq2] = AttackBB;
-			BetweenBB[sq1][sq2] |= square_bb(sq2);
+			//set_bit(BetweenBB[sq1][sq2], sq2);
 		}
 	}
 	//U64 test = attacks_bb(ROOK, sq1, square_bb(sq2)) & attacks_bb(ROOK, sq2, square_bb(sq1));
@@ -367,11 +318,41 @@ void PositionInit(Position* pos) {
 
 U64 CalculateBlockers(Position* pos, Color color) {
 	U64 blockers = 0ULL;
-	U64 king_bb = square_bb(pos->king_squares[color]);// Pieces(pos, KING, color);
-	int king_pos = pos->king_squares[color];
+	//U64 king_bb = square_bb(pos->king_squares[color]);// Pieces(pos, KING, color);
+	U16 king_pos = pos->king_squares[color];
 	U64 enemies = pos->colorBB[!color];
 	
-	for (PieceType pt = BISHOP; pt <= QUEEN; pt++) {
+	const U64 rook_attacks = enemies & (pos->pieceBB[ROOK] | pos->pieceBB[QUEEN]) & piece_attacks[ROOK][king_pos];
+	const U64 bishop_attacks =  enemies & (pos->pieceBB[BISHOP] | pos->pieceBB[QUEEN]) & piece_attacks[BISHOP][king_pos];
+	U64 attacks = rook_attacks | bishop_attacks;
+	//rook_attacks &= (pos->pieceBB[ROOK] | pos->pieceBB[QUEEN]) & enemies;
+	while (attacks) {
+		U16 sqr = pop_lsb(&attacks);
+
+		U64 between = BetweenBB[sqr][king_pos];
+		//pop_bit(between, king_pos);
+		// if attack piece is hugging king its definitely check
+		if (!between) {
+			set_bit(blockers, king_pos);
+			pos->st->is_check = 1;
+			continue;
+		}
+		const U64 enemies_between = between & enemies;
+		if (enemies_between) {
+			continue;
+		}
+		const U64 same_color_blockers = between & pos->colorBB[color];
+		if (!same_color_blockers) {
+			set_bit(blockers, king_pos);
+			pos->st->is_check = 1;
+			continue;
+		}
+		// if theres exactly one piece of our own color blocking the attack...
+		if (!more_than_one(same_color_blockers)) {
+			set_bit(blockers, lsb(same_color_blockers));
+		}
+	}
+	/*for (PieceType pt = BISHOP; pt <= QUEEN; pt++) {
 		U64 pieces = pos->pieceBB[pt] & enemies;
 		while (pieces) {
 			const U16 piece_pos = pop_lsb(&pieces);
@@ -423,6 +404,7 @@ U64 CalculateBlockers(Position* pos, Color color) {
 			// }
 		}
 	}
+	*/
 	return blockers;
 }
 
@@ -448,14 +430,13 @@ static inline U64 CalculateControlSquares(Position *pos, Color color) {
 	return res;
 }
 
-U64 PositionGetControlBB(Position *position, Color turn) {
+inline U64 PositionGetControlBB(Position *position, Color turn) {
 	// if already generated, return it
-	if (position->st->flag_generated_control[turn]) {
-		return position->st->control[turn];
+	if (!position->st->flag_generated_control[turn]) {
+		position->st->control[turn] = CalculateControlSquares(position,turn);
+		position->st->flag_generated_control[turn] = 1;
 	}
 	// otherwise generate it and return it
-	position->st->control[turn] = CalculateControlSquares(position,turn);
-	position->st->flag_generated_control[turn] = 1;
 	return position->st->control[turn];
 }
 
@@ -475,6 +456,8 @@ void RecalculateControlSquares(Position *pos) {
 	pos->st->control[WHITE] |= ((white_pawns >> 8) & not_h_file) << 1;
 	pos->st->control[BLACK] |= ((black_pawns << 8) & not_a_file) >> 1;
 	pos->st->control[BLACK] |= ((black_pawns << 8) & not_h_file) << 1;
+	pos->st->flag_generated_control[WHITE] = 1;
+	pos->st->flag_generated_control[BLACK] = 1;
 }
 
 
@@ -661,6 +644,7 @@ void PositionMakeMove(Position* pos, U16 move) {
 	// xor in new
 	pos->st->hash ^= ZHashGetRandCastle(pos->st->castling_rights);
 	//RecalculateTotalBitmasks(pos);
+	// note: calculate blockers also calculates if the position is check
 	pos->st->blockers_for_king[pos->turn] = CalculateBlockers(pos, pos->turn);
 	
 	pos->st->is_check = PositionIsCheck(pos, pos->turn);
@@ -846,7 +830,6 @@ fin:
 	pos->st->blockers_for_king[!pos->turn] = CalculateBlockers(pos, !pos->turn);
 
 	pos->st->castled = 0;
-	pos->st->is_check = PositionIsCheck(pos, pos->turn);
 	pos->st->hash = ZHash(pos);
 	RecalculateControlSquares(pos);
 }
@@ -876,13 +859,13 @@ Moves PositionGenerateEvasions(Position* position, Color turn) {
 		U64 king_moves = piece_attacks[KING][king_pos] & poss_squares;//& ~(controlled);
 		while (king_moves) {
 			U16 target = pop_lsb(&king_moves);
-			if ((attackers_to(position, target, position->pieceBB[ANY] & (~king_bb)) & enemies) == 0ULL) {
+			if (attackers_to_col(position, target, position->pieceBB[ANY] & (~king_bb), !turn) == 0ULL) {
 				AddMove(&moves, CreateMove(king_pos, target));
 			}
 		}
 	}
 	// only generate blocks and captures
-	U64 king_attackers = attackers_to(position, king_pos, occupancy) & enemies;
+	U64 king_attackers = attackers_to_col(position, king_pos, occupancy, !turn);
 	// double check
 	if (more_than_one(king_attackers)) {
 		return moves;
@@ -890,7 +873,7 @@ Moves PositionGenerateEvasions(Position* position, Color turn) {
 	// capture
 	poss_squares = king_attackers;
 	// block
-	U64 between = BetweenBB[king_pos][lsb(king_attackers)];
+	const U64 between = BetweenBB[king_pos][lsb(king_attackers)];
 	poss_squares |= between;
 
 	// pawn moves
@@ -961,6 +944,7 @@ inline Moves PositionGenerateMoves(Position* position, Color turn, MoveType type
 	//PositionGeneratePieceMoves(position, &moves, KING, turn, target);
 	// pawns can move to any square that doesn't also have a piece of the same color on it
 	GeneratePawnMoves(position, turn, &moves, target);
+	int p_cnt=moves.count;
 	PositionRemoveIllegalMoves(position, &moves);
 	GenerateCastlingMoves(position, turn, &moves);
 	PositionGenerateKingMoves(position, &moves, turn, target & (~controlled));
@@ -990,7 +974,7 @@ static inline int enemy_piece_on_square(Position* position, int target_square, C
 
 
 void GenerateKnightMoves(Position* position, U16 piece_pos, Color turn, Moves* moves) {
-	U64 attacks = precomputed_knight_moves[piece_pos];
+	U64 attacks = piece_attacks[KNIGHT][piece_pos];
 	while (attacks) {
 		U16 target_square = lsb(attacks);
 		pop_lsb_discard(&attacks);
@@ -1016,7 +1000,7 @@ static inline void GenerateAndAppendPawnPromotions(U16 move, Moves* moves) {
 }
 
 
-static inline void GeneratePawnMoves(Position* position, Color turn, Moves* moves, U64 target) {
+inline void GeneratePawnMoves(Position* position, Color turn, Moves* moves, U64 target) {
 	U64 pawns_bb = position->pieceBB[PAWN] & position->colorBB[turn];
 	U64 pawns_rank7 = pawns_bb;
 	if (turn == WHITE ) {
@@ -1039,7 +1023,6 @@ static inline void GeneratePawnMoves(Position* position, Color turn, Moves* move
 	U64 forward_dbl = forward & (turn == WHITE ? Rank3BB : Rank6BB);
 	forward_dbl 	= (turn == WHITE ? (forward_dbl >> 8) : (forward_dbl << 8));
 	forward_dbl &= free_spaces;
-	
 	// update squares controlled by pawns
 	//position->st->control[turn] |= diagleft | diagright;
 	
@@ -1111,11 +1094,6 @@ static inline void GeneratePawnMoves(Position* position, Color turn, Moves* move
 			GenerateAndAppendPawnPromotions(move, moves);
 		}
 	}
-	// for (int i=initial_movecount; i<moves->count; i++) {
-	// 	if (!IsMoveLegal(position, moves->moves[i])) {
-	// 		RemoveMove(moves, i--);
-	// 	}
-	// }
 }
 
 
@@ -1144,9 +1122,8 @@ void GenerateCastlingMoves(Position *position, Color turn, Moves *moves) {
 		set_bit(path_bb, kingside_f_square);
 		path_bb &= position->pieceBB[ANY];
 		U64 attacks = 0ULL;
-		attacks |= attackers_to(position, kingside_f_square, all_pieces);
-		attacks |= attackers_to(position, kingside_g_square, all_pieces);
-		attacks &= position->colorBB[!position->turn];
+		attacks |= attackers_to_col(position, kingside_f_square, all_pieces, !position->turn);
+		attacks |= attackers_to_col(position, kingside_g_square, all_pieces, !position->turn);
 		if (attacks == 0 && path_bb == 0) {
 			// castle kingside
 			move = CreateMove(turn == WHITE ? e1 : e8, kingside_g_square);
@@ -1174,9 +1151,8 @@ void GenerateCastlingMoves(Position *position, Color turn, Moves *moves) {
 		set_bit(path_bb, queenside_d_square);
 		path_bb &= position->pieceBB[ANY];
 		U64 attacks = 0ULL;
-		attacks |= attackers_to(position, queenside_c_square, all_pieces);
-		attacks |= attackers_to(position, queenside_d_square, all_pieces);
-		attacks &= position->colorBB[!position->turn];
+		attacks |= attackers_to_col(position, queenside_c_square, all_pieces, !position->turn);
+		attacks |= attackers_to_col(position, queenside_d_square, all_pieces, !position->turn);
 		if (attacks == 0 && path_bb == 0) {
 			// castle kingside
 			move = CreateMove(turn == WHITE ? e1 : e8, queenside_c_square);
@@ -1190,26 +1166,43 @@ void GenerateCastlingMoves(Position *position, Color turn, Moves *moves) {
 
 // Returns number of pieces attacking king
 int PositionIsCheck(Position* position, Color turn) {
-	U64 blockers = position->st->blockers_for_king[turn];
-	if (blockers & square_bb(position->king_squares[turn])) {
+	// if already determined to be check return 1
+	// this is same as checking blockers & square_bb(king_pos)
+	// because positionischeck is only inteded to be called
+	// after already calculating blockers
+	if (position->st->is_check) {
 		return 1;
 	}
-	// non sliding pieces
-	U64 square_attackers = 0ULL;
-	U16 target = position->king_squares[turn];
-	square_attackers |= precomputed_knight_moves[target] & (position->pieceBB[KNIGHT] & position->colorBB[!turn]);
-	square_attackers |= PawnControlBB[!turn][target] & Pieces(position, PAWN, !turn);
-	if (square_attackers != 0) {
+	//U64 blockers = position->st->blockers_for_king[turn];
+	const U16 king_pos = position->king_squares[turn];
+	//if (blockers & square_bb(king_pos)) {
+	//	return 1;
+	//}
+	
+	if (piece_attacks[KNIGHT][king_pos] & (position->pieceBB[KNIGHT] & position->colorBB[!turn])) {
+		return 1;
+	}
+	// just pawn moves now
+	if (PawnControlBB[!turn][king_pos] & Pieces(position, PAWN, !turn)) {
 		return 1;
 	}
 	return 0;
+	// non sliding pieces
+	// U64 square_attackers = 0ULL;
+	// U16 target = position->king_squares[turn];
+	// square_attackers |= piece_attacks[KNIGHT][target] & (position->pieceBB[KNIGHT] & position->colorBB[!turn]);
+	// square_attackers |= PawnControlBB[!turn][target] & Pieces(position, PAWN, !turn);
+	// if (square_attackers != 0) {
+	// 	return 1;
+	// }
+	// return 0;
 	// 
 	//return 0;
 	//U64 square_attackers = 0ULL;
 	//U64 enemies = position->colorBB[!turn];
 	//U16 target = position->king_squares[turn];
 	//square_attackers |= PawnControlBB[!turn][target] & Pieces(position, PAWN, !turn);
-	//square_attackers |= precomputed_knight_moves[target] & (position->pieceBB[KNIGHT] & enemies);
+	//square_attackers |= piece_attacks[KNIGHT][target] & (position->pieceBB[KNIGHT] & enemies);
 	//square_attackers |= attacks_bb(ROOK, target, position->pieceBB[ANY]) & (position->pieceBB[ROOK] & enemies);
 	//square_attackers |= attacks_bb(BISHOP, target, position->pieceBB[ANY]) & (position->pieceBB[BISHOP] & enemies);
 	//square_attackers |= attacks_bb(QUEEN, target, position->pieceBB[ANY]) & (position->pieceBB[QUEEN] & enemies);
@@ -1225,16 +1218,27 @@ int PositionIsCheck(Position* position, Color turn) {
 	//return 1;
 }
 
-
-U64 attackers_to(Position *position, U16 target, U64 occupied) {
+inline U64 attackers_to_col(Position *pos, U16 target, U64 occupied, Color color) {
 	U64 res = 0ULL;
-	res |= PawnControlBB[WHITE][target] & Pieces(position, PAWN, WHITE);
-	res |= PawnControlBB[BLACK][target] & Pieces(position, PAWN, BLACK);
-	res |= precomputed_knight_moves[target] & position->pieceBB[KNIGHT];
-	res |= attacks_bb(ROOK, target, occupied) & (position->pieceBB[ROOK] | position->pieceBB[QUEEN]);
-	res |= attacks_bb(BISHOP, target, occupied) & (position->pieceBB[BISHOP] | position->pieceBB[QUEEN]);
+	res |= PawnControlBB[color][target] & Pieces(pos, PAWN, color);
+	res |= piece_attacks[KNIGHT][target] & pos->pieceBB[KNIGHT] & pos->colorBB[color];
+	res |= attacks_bb(ROOK, target, occupied) & pos->colorBB[color] & (pos->pieceBB[ROOK] | pos->pieceBB[QUEEN]);
+	res |= attacks_bb(BISHOP, target, occupied) & pos->colorBB[color] & (pos->pieceBB[BISHOP] | pos->pieceBB[QUEEN]);
 	// add king attacks next
-	res |= piece_attacks[KING][target] & position->pieceBB[KING];
+	res |= piece_attacks[KING][target] & pos->pieceBB[KING] & pos->colorBB[color];
+	return res;
+}
+
+
+inline U64 attackers_to(Position *pos, U16 target, U64 occupied) {
+	U64 res = 0ULL;
+	res |= PawnControlBB[WHITE][target] & Pieces(pos, PAWN, WHITE);
+	res |= PawnControlBB[BLACK][target] & Pieces(pos, PAWN, BLACK);
+	res |= piece_attacks[KNIGHT][target] & pos->pieceBB[KNIGHT];
+	res |= attacks_bb(ROOK, target, occupied) & (pos->pieceBB[ROOK] | pos->pieceBB[QUEEN]);
+	res |= attacks_bb(BISHOP, target, occupied) & (pos->pieceBB[BISHOP] | pos->pieceBB[QUEEN]);
+	// add king attacks next
+	res |= piece_attacks[KING][target] & pos->pieceBB[KING];
 	return res;
 }
 
@@ -1355,13 +1359,12 @@ inline int IsMoveLegal(Position* position, U16 move) {
 	// First see if king is in check. If they are, you can only make moves to capture pieces or block the check
 	U16 king_square = position->king_squares[position->turn];
 	if (from == king_square) {
-		U64 square_attackers = attackers_to(position, to, position->pieceBB[ANY] ^ square_bb(king_square));
-		square_attackers &= position->colorBB[!position->turn];
+		U64 square_attackers = attackers_to_col(position, to, position->pieceBB[ANY] ^ square_bb(king_square), !position->turn);
 		return square_attackers == 0 ? 1 : 0;
 	}
 
 	if (position->st->is_check) {
-		const U64 king_attackers = attackers_to(position, king_square, (position->pieceBB[ANY])) & position->colorBB[!position->turn];
+		const U64 king_attackers = attackers_to_col(position, king_square, (position->pieceBB[ANY]), !position->turn);
 		const int check_giver = lsb(king_attackers);
 		// need to either be between check or capture the attacker
 		if (to != check_giver && !get_bit(BetweenBB[king_square][check_giver], to)) {
@@ -1393,3 +1396,77 @@ void PositionRemoveIllegalMoves(Position* position, Moves* moves) {
 	}
 }
 
+
+static inline U16 GetLeastValuablePiece(Position *pos, const U64 attackers, PieceType *type) {
+	for (PieceType pt=PAWN; pt<=KING; pt++) {
+		U64 subset = attackers & pos->pieceBB[pt];
+		if (subset) {
+			*type = pt;
+			return lsb(subset);
+		}
+	}
+	return SQUARE_NONE;
+}
+
+
+static U64 see_attackers_to(Position *pos, U16 target, U64 occupied, Color color, U64 color_bb) {
+	U64 res = 0ULL;
+	res |= PawnControlBB[color][target] & pos->pieceBB[PAWN] & color_bb;
+	res |= piece_attacks[KNIGHT][target] & pos->pieceBB[KNIGHT] & color_bb;
+	res |= attacks_bb(ROOK, target, occupied) & color_bb & (pos->pieceBB[ROOK] | pos->pieceBB[QUEEN]);
+	res |= attacks_bb(BISHOP, target, occupied) & color_bb & (pos->pieceBB[BISHOP] | pos->pieceBB[QUEEN]);
+	// add king attacks next
+	res |= piece_attacks[KING][target] & pos->pieceBB[KING] & color_bb;
+	return res;
+}
+
+
+
+int StaticExchangeEvaluation(Position *pos, U16 move, Color turn) {
+	const U16 sqr = to_sqr(move);
+	U16 attacker_pos = from_sqr(move);
+	// immediate attackers
+	U64 xRayUpdate = pos->pieceBB[PAWN] | pos->pieceBB[BISHOP] | pos->pieceBB[ROOK] | pos->pieceBB[QUEEN];
+	
+	U64 occupancy = pos->pieceBB[ANY];
+	U64 attackers[2];
+	U64 color_bb[2] = {pos->colorBB[WHITE], pos->colorBB[BLACK]};
+
+	attackers[WHITE] = see_attackers_to(pos, sqr, occupancy, WHITE, color_bb[WHITE]);
+	attackers[BLACK] = see_attackers_to(pos, sqr, occupancy, BLACK, color_bb[BLACK]);
+
+	int scores[32];
+	int scores_index=0;
+	scores[0] = get_piece_value(PositionGetPiece(pos, sqr));
+	// undefended
+	PieceType pt = PositionGetPiece(pos, from_sqr(move));
+	//attackers[!turn] = attackers_to_col(&pos, sqr, occupancy, !turn);
+	// This is the piece currently on the square
+	do {
+		scores_index++;
+		scores[scores_index] = get_piece_value(pt) - scores[scores_index-1];
+		if (MAX(-scores[scores_index-1], scores[scores_index]) < 0) {
+			break;
+		}
+		pop_bit(occupancy, attacker_pos);
+		pop_bit(color_bb[turn], attacker_pos);
+		pop_bit(attackers[turn], attacker_pos);
+
+		// if there could be x ray pieces behind it, update everything
+		if (get_bit(xRayUpdate, attacker_pos)) {
+			attackers[WHITE] = see_attackers_to(pos, sqr, occupancy, WHITE, color_bb[WHITE]);
+			attackers[BLACK] = see_attackers_to(pos, sqr, occupancy, BLACK, color_bb[BLACK]);
+		}
+		turn = !turn;
+		attacker_pos = GetLeastValuablePiece(pos, attackers[turn], &pt);
+	} while (attacker_pos != SQUARE_NONE);
+	while (--scores_index) {
+		scores[scores_index-1] = -MAX(-scores[scores_index-1], scores[scores_index]);
+	}
+	// heres how it works:
+	// iterative over every attacker of the piece. take with lowest value piece.
+	// switch sides. continue.
+	// when there are no attackers left, we have our final value
+	// there can't be x ray pieces behind knight or king
+	return scores[0];
+}

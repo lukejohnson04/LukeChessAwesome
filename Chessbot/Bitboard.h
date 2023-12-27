@@ -24,8 +24,8 @@
 #define Rank2BB (Rank8BB << (6*8))
 #define Rank1BB (Rank8BB << (7*8))
 
-#define rankBB(num) (Rank8BB << (num*8))
-#define fileBB(num) (FileABB << (num))
+#define rankBB(num) (Rank8BB << ((num)*8))
+#define fileBB(num) (FileABB << ((num)))
 
 
 // not A file constant

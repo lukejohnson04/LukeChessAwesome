@@ -4,7 +4,7 @@
 #include <assert.h>
 
 
-const U64 TT_SIZE = 125000000; // ((1ULL << TRANS_BITS))
+#define TT_SIZE 80000000 // ((1ULL << TRANS_BITS))
 
 
 static int store_collisions=0;
@@ -17,7 +17,7 @@ static int pawn_retrievals=0;
 static int pawn_hash_collisions=0;
 static int pawn_hits=0;
 
-TT_Entry *tt;
+TT_Entry tt[TT_SIZE];
 TTP_Entry *ttp;
 
 
@@ -41,8 +41,8 @@ void TT_DebugOutput() {
 
 
 void TranspositionTableInit() {
-    tt = malloc(TT_SIZE * sizeof(TT_Entry));
     U64 tt_size = TT_SIZE * sizeof(TT_Entry);
+   	//tt = malloc(TT_SIZE * sizeof(TT_Entry));
     memset(tt, 0, tt_size);
     printf("Transposition table size: %lld Mb\n", tt_size/1000000);
     printf("Entries in table: %lld\n", TT_SIZE);
@@ -62,23 +62,58 @@ void TranspositionTableInit() {
 }
 
 void TranspositionTableTerminate() {
-    free(tt);
+    //free(tt);
     free(ttp);
 }
 
+
+static const int cluster_size=3;
 
 void TT_SetEntry(TT_Entry tte) {
 	TT_Entry *entry = &tt[tte.key % TT_SIZE];
 	int pvNode = TT_IsPvNode(&tte);
 	// we're overwriting nodes of the same key, which used to be pv nodes, with new bad data?
-	if (pvNode || entry->key == 0 || (entry->key == tte.key && !TT_IsPvNode(entry))) {
-		goto save;
+	TT_Entry *iter=entry;
+	int cnt=cluster_size;
+	while (cnt--) {
+		// pv only and depth only
+		if (iter->key == 0 || iter->key == tte.key) {
+			entry = iter;
+			goto save;
+		} if (iter->eval == EVAL_NONE || (iter->move == MOVE_NONE || iter->move == MOVE_NULL)) {
+			entry = iter;
+			goto save;
+		}
+		if (TT_IsPvNode(iter)) {
+			iter++;
+			continue;
+		}
+		if (tte.depth >= iter->depth) {
+			entry = iter;
+			goto save;
+		}
+		iter++;
 	}
-
+	if (tte.eval == EVAL_NONE) {
+		return;
+	}
 	store_collisions++;
+	goto save;
+	// second round - choose which to replace
+	// iter = entry;
+	// cnt = cluster_size;
+	// while(cnt--) {
+	// 	if (pvNode || (tte.depth >= iter->depth && !TT_IsPvNode(iter))) {
+	// 		entry = iter;
+	// 		goto save;
+	// 	}
+	// 	iter++;
+	// }
+
 	return;
 save:
-	if (entry->key != tte.key && pvNode && TT_IsPvNode(entry)) {
+	//printf()
+	if (TT_IsPvNode(entry)) {
 		printf("FUCKFUCKFUCKFUCK\n");
 	}
 	hash_saves++;
@@ -100,12 +135,18 @@ void TT_SaveEntry(TT_Entry *entry, U64 key, int eval, U16 move, U8 depth, U8 typ
 TT_Entry *TT_GetEntry(U64 hash) {
 	assert(hash);
 	TT_Entry *prev = &tt[hash % TT_SIZE];
-	if (prev->key == hash) {
-		retrievals++;
-		return prev;
-	} else if (prev->key) {
-		retrieval_collisions++;
+	int cnt=cluster_size;
+	int collision=1;
+	while (cnt--) {
+		if (prev->key == hash) {
+			retrievals++;
+			return prev;
+		} if (prev->key == 0){
+			collision = 0;
+		}
+		prev++;
 	}
+	retrieval_collisions+=collision;
 	return NULL;
 }
 

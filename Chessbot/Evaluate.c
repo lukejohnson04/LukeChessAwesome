@@ -111,7 +111,7 @@ static const int piece_values[PIECE_COUNT] = {
 	0,
 	100,
 	300,
-	325,
+	300,
 	500,
 	925,
 	4000 // don't make this inf, this is just used for MVV LVA
@@ -400,87 +400,84 @@ inline int FlatEvaluate(Position *pos) {
 		}
 	}
 
-	for (U16 sqr=a8; sqr<=h1; sqr++) {
-		PieceType pt = PositionGetPiece(pos, sqr);
-		if (pt == ANY || pt == PAWN || pt == KING) {
-			continue;
-		}
-		Color color = PositionGetColor(pos, sqr);
-		//Color color = PositionGetColor(pos, sqr);
-		
-		piece_attackers[color] += in_attack_range[pos->king_squares[!color]][sqr];
-		piece_defenders[color] += in_attack_range[pos->king_squares[color]][sqr];
+	for (PieceType pt = KNIGHT; pt<=QUEEN; pt++) {
+		U64 pieces = pos->pieceBB[pt];
+		while (pieces) {
+			U16 sqr = pop_lsb(&pieces);
+			Color color = PositionGetColor(pos, sqr);
 
-		// can this be fully precomputed somehow?
-		const U64 protectors=PawnControlBB[color][sqr] & pawns[color];
-		int piece_eval=get_piece_value(pt);
-		U64 pseudo;
-		U64 attacks;
-		switch(pt) {
-		case KNIGHT:
-			piece_eval += (centralized_knight_map[sqr]-2) * 4;
-			// // bonus if protected by pawns
-			const int protected_bonus_knight = 8;
-			piece_eval += pop_count(protectors) * protected_bonus_knight;
-			// // // bonus for pieces it attacks
-			const int attack_bonus = 6;
-			attacks = precomputed_knight_moves[sqr];
-			piece_eval += pop_count(attacks & pos->colorBB[!color]) * attack_bonus;
-			// penalty for unprotected
-			// this code just dont work lol control isnt in sync
-			// piece_eval -= (get_bit(control[color], sqr) == 0) * minor_piece_unprotected_penalty;
-			// outpost bonus
-			break;
-		case BISHOP:
-			pseudo = piece_attacks[BISHOP][sqr];
-			// bonus for pieces it controls
-			// make this faster
-			// {
-			attacks = attacks_bb(BISHOP, sqr, pos->pieceBB[ANY]);
-			piece_eval += (pop_count(attacks) - 4) * 5;
-			// }
-			// bonus for pieces it xrays
-			piece_eval += pop_count(pseudo & pos->colorBB[!color]) * 3;
-			// bonus if protected by pawn
-			// make this faster
-			// {
-			const int protected_bonus_bishop = 7;
-			piece_eval += pop_count(protectors) * protected_bonus_bishop;
-			// }
-			// penalty for unprotected
-			// piece_eval -= (!get_bit(control[color], sqr)) * minor_piece_unprotected_penalty;
-			break;
-		case ROOK:
-			// bonus for semi open file
-			const U64 blocking_pawns = pawn_spans[sqr][color] & pos->pieceBB[PAWN];
-			if (blocking_pawns == 0) {
-				piece_eval += 25;
-			} else if (!more_than_one(blocking_pawns)) {
-				if (blocking_pawns & pawns[color]) {
-					piece_eval += 12;
-				} else {
-					piece_eval += 20;
+			piece_attackers[color] += in_attack_range[pos->king_squares[!color]][sqr];
+			piece_defenders[color] += in_attack_range[pos->king_squares[color]][sqr];
+  
+			// can this be fully precomputed somehow?
+			const U64 protectors=PawnControlBB[color][sqr] & pawns[color];
+			int piece_eval=get_piece_value(pt);
+			U64 pseudo;
+			U64 attacks;
+			switch(pt) {
+			case KNIGHT:
+				piece_eval += (centralized_knight_map[sqr]-2) * 4;
+				// // bonus if protected by pawns
+				const int protected_bonus_knight = 8;
+				piece_eval += pop_count(protectors) * protected_bonus_knight;
+				// // // bonus for pieces it attacks
+				const int attack_bonus = 6;
+				attacks = piece_attacks[KNIGHT][sqr];
+				piece_eval += pop_count(attacks & pos->colorBB[!color]) * attack_bonus;
+				// penalty for unprotected
+				// this code just dont work lol control isnt in sync
+				// outpost bonus
+				break;
+			case BISHOP:
+				pseudo = piece_attacks[BISHOP][sqr];
+				// bonus for pieces it controls
+				// make this faster
+				// {
+				attacks = attacks_bb(BISHOP, sqr, pos->pieceBB[ANY]);
+				piece_eval += (pop_count(attacks) - 4) * 5;
+				// }
+				// bonus for pieces it xrays
+				piece_eval += pop_count(pseudo & pos->colorBB[!color]) * 3;
+				// bonus if protected by pawn
+				// make this faster
+				// {
+				const int protected_bonus_bishop = 7;
+				piece_eval += pop_count(protectors) * protected_bonus_bishop;
+				// }
+				// penalty for unprotected
+				break;
+			case ROOK:
+				// bonus for semi open file
+				const U64 blocking_pawns = pawn_spans[sqr][color] & pos->pieceBB[PAWN];
+				if (blocking_pawns == 0) {
+					piece_eval += 25;
+				} else if (!more_than_one(blocking_pawns)) {
+					if (blocking_pawns & pawns[color]) {
+						piece_eval += 12;
+					} else {
+						piece_eval += 20;
+					}
 				}
+				// bonus for pieces it x rays
+				pseudo = piece_attacks[ROOK][sqr];
+				piece_eval += pop_count(pseudo & pos->colorBB[!color]) * 7;
+				// bonus for pieces it attacks
+				attacks = attacks_bb(ROOK, sqr, pos->pieceBB[ANY]);
+				const int rook_attack_bonus = 10;
+				piece_eval += pop_count(attacks & pos->colorBB[!color]) * rook_attack_bonus;
+				// rook on 7th
+				const int rook_on_7th_bonus = 23;
+				if (square_bb(sqr) & (color == WHITE ? Rank7BB : Rank2BB)) {
+					piece_eval += rook_on_7th_bonus;
+				}
+				break;
+			case QUEEN:
+				break;
+			default:
+				break;
 			}
-			// bonus for pieces it x rays
-			pseudo = piece_attacks[ROOK][sqr];
-			piece_eval += pop_count(pseudo & pos->colorBB[!color]) * 7;
-			// bonus for pieces it attacks
-			attacks = attacks_bb(ROOK, sqr, pos->pieceBB[ANY]);
-			const int rook_attack_bonus = 10;
-			piece_eval += pop_count(attacks & pos->colorBB[!color]) * rook_attack_bonus;
-			// rook on 7th
-			const int rook_on_7th_bonus = 23;
-			if (square_bb(sqr) & (color == WHITE ? Rank7BB : Rank2BB)) {
-				piece_eval += rook_on_7th_bonus;
-			}
-			break;
-		case QUEEN:
-			break;
-		default:
-			break;
+			material[color] += piece_eval;
 		}
-		material[color] += piece_eval;
 	}
 
 	// knight outposts
@@ -603,6 +600,13 @@ inline int FlatEvaluate(Position *pos) {
 
 	safety_penalty[WHITE] *= (1 + black_attack_surplus);
 	safety_penalty[BLACK] *= (1 + white_attack_surplus);
+
+	if (pos->piece_count[QUEEN + BLACK * 7] == 0) {
+		safety_penalty[WHITE] /= 2;
+	}
+	if (pos->piece_count[QUEEN + WHITE * 7] == 0) {
+		safety_penalty[BLACK] /= 2;
+	}
 	
 	material[WHITE] += get_attack_surplus_bonus(white_attack_surplus);
 	material[BLACK] += get_attack_surplus_bonus(black_attack_surplus);
