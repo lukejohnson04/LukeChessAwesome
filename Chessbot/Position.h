@@ -1,10 +1,4 @@
 #pragma once
-#include <stdint.h>
-#include <string.h>
-#include "Bitboard.h"
-#include "c_array.h"
-#include "Types.h"
-#include <inttypes.h>
 
 static inline void AddMove(Moves* moves, U16 move) {
 	moves->moves[moves->count++] = move;
@@ -25,12 +19,12 @@ void DebugMoves(Moves moves);
 
 
 // Board state linked list
-typedef struct {
+struct PositionState {
 	U64 hash;
 	U64 hash_pawns;
 	U64 blockers_for_king[2];
-	U16 king_squares[2];
-	U16 en_passant_square;
+	Square king_squares[2];
+	Square en_passant_square;
 	U16 last_move;
 	PieceType captured_piece;
 	
@@ -41,7 +35,7 @@ typedef struct {
 	U64 control[2];
 	int flag_generated_control[2];
 	int static_eval;
-} PositionState;
+};
 
 
 static inline PositionState MakeState() {
@@ -53,24 +47,25 @@ static inline PositionState MakeState() {
 
 
 
-typedef struct {
-
+struct Position {
 	U64 pieceBB[7];
 	U64 colorBB[2];
 	
-	U16 king_squares[2];
+	Square king_squares[2];
 	Color turn;
 	
 	U8 board[64];
-	PositionState states[512];
-	PositionState* st;
+
+	static const int MAX_STATES=512;
+	PositionState states[MAX_STATES];
+	PositionState* st=&states[0];
 
 	U16 halfmove_clock;
 	U16 fullmove_counter;
 
 	U8 piece_count[8*2];
 	int ply;
-} Position;
+};
 
 
 static inline int IsRepitition(Position *position) {
@@ -86,27 +81,31 @@ static inline int IsRepitition(Position *position) {
 	return 0;
 }
 
-U64 PositionGetControlBB(Position *position, Color turn);
+// U64 PositionGetControlBB(Position *position, Color turn);
 
 U64 Pieces(Position *position, PieceType pt, Color color);
 
-U64 attackers_to_col(Position* position, U16 target, U64 occupied, Color color);
-U64 attackers_to(Position* position, U16 target, U64 occupied);
+U64 attackers_to_col(Position* position, Square target, U64 occupied, Color color);
+U64 attackers_to(Position* position, Square target, U64 occupied);
 
-int does_piece_attack_square(Position* position, PieceType pt, U16 piece_pos, U16 target);
-int does_piece_attack_bb(Position* position, PieceType pt, U16 piece_pos, U64 target);
+//int does_piece_attack_square(Position* position, PieceType pt, U16 piece_pos, U16 target);
+constexpr int does_piece_attack_bb(Position* position, PieceType pt, U16 piece_pos, U64 target);
 
-void PositionSystemInit();
+constexpr void PositionSystemInit();
 void PositionInit(Position* pos);
 void PositionInitStartPos(Position* pos);
 void PositionLoadFen(Position* pos, const char* fen);
 
 
-void GenerateKnightMoves(Position* position, U16 piece_pos, Color turn, Moves* moves);
+void GenerateKnightMoves(Position* position, Square piece_pos, Color turn, Moves* moves);
 
-Moves PositionGenerateMoves(Position* position, Color turn, MoveType type);
+template<MoveType type, Color turn>
+Moves PositionGenerateMoves(Position* position);
+
 void PositionRemoveIllegalMoves(Position* position, Moves* moves);
+
 int PositionIsCheck(Position* position, Color turn);
+
 void PositionMakeMove(Position* pos, U16 move);
 void PositionUnmakeMove(Position* pos);
 void PositionMakeNullMove(Position* pos);
@@ -118,16 +117,17 @@ void DebugOutputPosition(Position *pos);
 int IsMoveLegal(Position* position, U16 move);
 
 
-static inline PieceType PositionGetPiece(Position* position, U16 square) {
-	return position->board[square] & 7;
+static inline PieceType PositionGetPiece(Position* position, Square square) {
+	return (PieceType)(position->board[square] & 7);
 }
 
-static inline Color PositionGetColor(Position* position, U16 square) {
-	return position->board[square] >> 4;
+
+static inline Color PositionGetColor(Position* position, Square square) {
+	return (Color)(position->board[square] >> 4);
 }
 
 // ok this should DEF be an array lmfao
-static inline U64 GenKingAttacksBB(U64 king_bb) {
+constexpr static inline U64 GenKingAttacksBB(U64 king_bb) {
 	if ((king_bb & FileHBB) == 0) {
 		king_bb |= (king_bb << 1);
 	} if ((king_bb & FileABB) == 0) {
@@ -141,16 +141,16 @@ static inline U64 GenKingAttacksBB(U64 king_bb) {
 void PositionSwitchTurn(Position *pos);
 void PositionMakeNullMove(Position *pos);
 void PositionUnmakeNullMove(Position *pos);
-U64 CalculateBlockers(Position* pos, Color color);
+// U64 CalculateBlockers(Position* pos, Color color);
 
-int aligned(U16 sq1, U16 sq2);
+constexpr int aligned(Square sq1, Square sq2);
 
-extern char num_squares_to_edge[64][8];
-extern U64 BetweenBB[64][64];
-extern U64 piece_attacks[7][64];
-extern U64 PawnControlBB[2][64];
+// extern char num_squares_to_edge[64][8];
+// extern U64 BetweenBB[64][64];
+// extern U64 piece_attacks[7][64];
+// extern U64 PawnControlBB[2][64];
 
-extern const char startpos_fen[];
+// extern const char startpos_fen[];
 //extern char bishop_control_map[64];
 //extern char queen_control_map[64];
 

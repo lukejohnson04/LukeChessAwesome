@@ -1,8 +1,5 @@
 #include "Zoborist.h"
-#include "Magic.h"
-#include <stdlib.h>
-#include <time.h>
-#include "xoshiro256plusplus.h"
+#include "xoshiro256plusplus.cpp"
 
 
 // reminder: need to subtract 1 when indexing because we don't
@@ -49,8 +46,8 @@ void ZHashInit() {
 	raninit(&rand_state, 0xf83b873);
 	// generate random number for every piece on every square
 	for (PieceType pt = PAWN; pt <= KING; pt++) {
-		for (Color color = WHITE; color <= BLACK; color++) {
-			for (U16 sqr = a8; sqr <= h1; sqr++) {
+		for (U8 color = WHITE; color <= BLACK; color++) {
+			for (Square sqr = a8; sqr <= h1; sqr++) {
 				random_pieces[(pt - 1) + (color*6)][sqr] = rand_val();
 			}
 		}
@@ -65,14 +62,14 @@ void ZHashInit() {
 }
 
 
-U64 ZHash(Position* pos) {
+constexpr U64 ZHash(Position* pos) {
 	U64 hash = 0ULL;
 	// xor all pieces
-	for (Color color = WHITE; color <= BLACK; color++) {
-		for (PieceType pt = PAWN; pt <= KING; pt++) {
+	for (U8 color = WHITE; color <= BLACK; color++) {
+		for (U8 pt = PAWN; pt <= KING; pt++) {
 			U64 pieces = pos->pieceBB[pt] & pos->colorBB[color];
 			while (pieces) {
-				U16 sqr = pop_lsb(&pieces);
+				int sqr = pop_lsb(pieces);
 				hash ^= random_pieces[(pt - 1) + (color*6)][sqr];
 			}
 		}
@@ -92,7 +89,7 @@ U64 ZHash(Position* pos) {
 	return hash;
 }
 
-U64 ZHashGetRand(PieceType pt, Color color, U16 sqr) {
+constexpr U64 ZHashGetRand(PieceType pt, Color color, Square sqr) {
 	if (pt == ANY) {
 		printf("CRITICAL ERROR!!!!!");
 		printf(" Piece %d of %d to %d is an illegal move!\n", pt, color, sqr);
@@ -101,15 +98,15 @@ U64 ZHashGetRand(PieceType pt, Color color, U16 sqr) {
 	return random_pieces[(pt - 1) + (color * 6)][sqr];
 }
 
-U64 ZHashGetRandCastle(int castle_type) {
+constexpr U64 ZHashGetRandCastle(int castle_type) {
 	return random_castling[castle_type];
 }
 
 
-U64 ZHashGetRandEnPassant(int file) {
+constexpr U64 ZHashGetRandEnPassant(int file) {
 	return random_en_passant_square[file];
 }
 
-U64 ZHashGetRandTurn() {
+constexpr U64 ZHashGetRandTurn() {
 	return random_black_to_move;
 }

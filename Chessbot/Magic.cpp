@@ -1,21 +1,15 @@
 #include "Magic.h"
 #include "Bitboard.h"
 #include "Position.h"
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 
-
-
-U64 piece_attacks[7][64];
 
 U64 bishop_pseudo_attacks[64];
 U64 rook_pseudo_attacks[64];
 
 // using plain magic bitboards, there are 512 possible
 // bishop subsets and 4096 possible rook subsets
-U64 bishop_attacks[64*512];
-U64 rook_attacks[64*4096];
+U64 bishop_attacks[64][512];
+U64 rook_attacks[64][4096];
 
 const int bishop_occupancy_table[64] = {
 	6, 5, 5, 5, 5, 5, 5, 6,
@@ -175,7 +169,7 @@ const U64 rook_magic[] = {
 };
 
 
-U64 bishop_occupancy(U16 pos) {
+U64 bishop_occupancy(Square pos) {
 	U64 res = 0ULL;
 	int og_rank = pos / 8;
 	int og_file = pos % 8;
@@ -186,7 +180,7 @@ U64 bishop_occupancy(U16 pos) {
 	return res;
 }
 
-U64 rook_occupancy(U16 pos) {
+U64 rook_occupancy(Square pos) {
 	U64 res = 0ULL;
 	int og_rank = pos / 8;
 	int og_file = pos % 8;
@@ -200,7 +194,7 @@ U64 rook_occupancy(U16 pos) {
 
 
 // generate bishop attacks
-U64 gen_attacks_bishop(U16 pos, U64 occupancy) {
+U64 gen_attacks_bishop(Square pos, U64 occupancy) {
 	U64 res = 0ULL;
 	int og_rank = pos / 8;
 	int og_file = pos % 8;
@@ -232,7 +226,7 @@ U64 gen_attacks_bishop(U16 pos, U64 occupancy) {
 }
 
 
-U64 gen_attacks_rook(U16 pos, U64 occupancy) {
+U64 gen_attacks_rook(Square pos, U64 occupancy) {
 	U64 res = 0ULL;
 	int og_rank = pos / 8;
 	int og_file = pos % 8;
@@ -269,7 +263,7 @@ U64 set_occupancy(int perm_num, int relevant_bits, U64 attack_mask) {
 	U64 occupancy = 0ULL;
 	// so we're looping over every possible subset of bits
 	for (int i = 0; i < relevant_bits; i++) {
-		U16 sqr = pop_lsb(&attack_mask);
+		Square sqr = pop_lsb(attack_mask);
 		if (perm_num & square_bb(i)) {
 			occupancy |= square_bb(sqr);
 		}
@@ -310,12 +304,12 @@ U64 gen_magic_number() {
 
 // Helper function called at beginning of program. Finds magic numbers for both
 // Bishop and Rook for every single square
-U64 find_magic_number(U16 square, int relevant_bits, PieceType pt) {
+U64 find_magic_number(Square square, int relevant_bits, PieceType pt) {
 	// Every possible subset
 	// PS: NONE OF THIS MEMORY EVER GETS FREED LMAO
-	U64 *occupancies		= malloc(sizeof(U64) * 4096);
-	U64 *attacks			= malloc(sizeof(U64) * 4096);
-	U64 *used_attacks		= malloc(sizeof(U64) * 4096);
+	U64 *occupancies		= (U64*)malloc(sizeof(U64) * 4096);
+	U64 *attacks			= (U64*)malloc(sizeof(U64) * 4096);
+	U64 *used_attacks		= (U64*)malloc(sizeof(U64) * 4096);
 
 	if (occupancies == NULL || attacks == NULL || used_attacks == NULL) {
 		printf("Couldn't allocate enough space to generate magic numbers!!");
@@ -377,20 +371,20 @@ U64 find_magic_number(U16 square, int relevant_bits, PieceType pt) {
 
 void GenMagicNumbers() {
 	// init numbers
-	for (U16 sqr = a8; sqr <= h1; sqr++) {
+	for (Square sqr = a8; sqr <= h1; sqr++) {
 		U64 r_num = find_magic_number(sqr, pop_count(rook_pseudo_attacks[sqr]), ROOK);
 		printf("0x%llxULL\n", r_num);
 	}
 
 	printf("\n");
-	for (U16 sqr = a8; sqr <= h1; sqr++) {
+	for (Square sqr = a8; sqr <= h1; sqr++) {
 		U64 b_num = find_magic_number(sqr, pop_count(bishop_pseudo_attacks[sqr]), BISHOP);
 		printf("0x%llxULL\n", b_num);
 	}
 }
 
 
-static void InitPieceAttacks(int sqr) {
+constexpr static void InitPieceAttacks(int sqr) {
 	const int rank = sqr / 8;
 	const int file = sqr % 8;
 	
@@ -436,7 +430,7 @@ static void InitPieceAttacks(int sqr) {
 
 
 void MagicInit() {
-	for (U16 sqr = a8; sqr <= h1; sqr++) {
+	for (Square sqr = a8; sqr <= h1; sqr++) {
 		bishop_pseudo_attacks[sqr] = bishop_occupancy(sqr);
 		rook_pseudo_attacks[sqr] = rook_occupancy(sqr);
 		// initialize piece attacks
@@ -444,7 +438,7 @@ void MagicInit() {
 	}
 	// init sliding pieces
 	// rook first
-	for (U16 sqr = a8; sqr <= h1; sqr++) {
+	for (Square sqr = a8; sqr <= h1; sqr++) {
 		U64 mask_rook = rook_pseudo_attacks[sqr];
 		U64 mask_bishop = bishop_pseudo_attacks[sqr];
 		// fill up the actual attack structure
@@ -458,43 +452,57 @@ void MagicInit() {
 			// rook
 			U64 occupancy = set_occupancy(ind, rook_relevant_bits, mask_rook);
 			int magic_index = (int)((occupancy * rook_magic[sqr]) >> (64 - rook_relevant_bits));
-			rook_attacks[sqr*4096 + magic_index] = gen_attacks_rook(sqr, occupancy);
+			rook_attacks[sqr][magic_index] = gen_attacks_rook(sqr, occupancy);
 		} for (int ind = 0; ind < bishop_indices; ind++) {
 			// bishop
 			U64 occupancy = set_occupancy(ind, bishop_relevant_bits, mask_bishop);
 			int magic_index = (int)((occupancy * bishop_magic[sqr]) >> (64 - bishop_relevant_bits));
-			bishop_attacks[sqr*512 + magic_index] = gen_attacks_bishop(sqr, occupancy);
+			bishop_attacks[sqr][magic_index] = gen_attacks_bishop(sqr, occupancy);
 		}
 	}
 }
 
-inline U64 get_bishop_attacks(U16 sqr, U64 occupancy) {
+inline constexpr U64 get_bishop_attacks(Square sqr, U64 occupancy) {
 	// if we do this we get just the subset / raw data of occupiers
 	occupancy &= bishop_pseudo_attacks[sqr];
 	// remember to get the index its the occupancy
 	occupancy *= bishop_magic[sqr];
 	occupancy >>= (64 - bishop_occupancy_table[sqr]);
-	return bishop_attacks[sqr * 512 + occupancy];
+	return bishop_attacks[sqr][occupancy];
 }
 
 
-inline U64 get_rook_attacks(U16 sqr, U64 occupancy) {
+inline constexpr U64 get_rook_attacks(Square sqr, U64 occupancy) {
 	// if we do this we get just the subset / raw data of occupiers
 	occupancy &= rook_pseudo_attacks[sqr];
 	// remember to get the index its the occupancy
 	occupancy *= rook_magic[sqr];
 	occupancy >>= (64 - rook_occupancy_table[sqr]);
-	return rook_attacks[sqr * 4096 + occupancy];
+	return rook_attacks[sqr][occupancy];
 }
 
-inline U64 attacks_bb(PieceType pt, U16 square, U64 occupied) {
+template<PieceType pt>
+inline U64 attacks_bb(Square square, U64 occupied) {
 	switch(pt) {
 	case ROOK:
 		return get_rook_attacks(square, occupied);
 	case BISHOP:
 		return get_bishop_attacks(square, occupied);
 	case QUEEN:
-		return attacks_bb(ROOK, square, occupied) | attacks_bb(BISHOP, square, occupied);
+		return attacks_bb<ROOK>(square, occupied) | attacks_bb<BISHOP>(square, occupied);
+	default:
+		return piece_attacks[pt][square];
+	}
+}
+
+inline U64 attacks_bb(PieceType pt, Square square, U64 occupied) {
+	switch(pt) {
+	case ROOK:
+		return get_rook_attacks(square, occupied);
+	case BISHOP:
+		return get_bishop_attacks(square, occupied);
+	case QUEEN:
+		return get_rook_attacks(square, occupied) | get_bishop_attacks(square, occupied);
 	default:
 		return piece_attacks[pt][square];
 	}

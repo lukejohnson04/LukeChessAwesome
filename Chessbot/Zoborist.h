@@ -3,8 +3,8 @@
 
 // Note: You can take the hash of a previous position and very simply update it when making moves.
 void ZHashInit();
-U64 ZHash(Position* pos);
-U64 ZHashGetRand(PieceType pt, Color color, U16 sqr);
-U64 ZHashGetRandCastle(int castle_type);
-U64 ZHashGetRandEnPassant(int file);
-U64 ZHashGetRandTurn();
+constexpr U64 ZHash(Position* pos);
+constexpr U64 ZHashGetRand(PieceType pt, Color color, Square sqr);
+constexpr U64 ZHashGetRandCastle(int castle_type);
+constexpr U64 ZHashGetRandEnPassant(int file);
+constexpr U64 ZHashGetRandTurn();

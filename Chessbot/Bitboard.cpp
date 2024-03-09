@@ -1,3 +1,4 @@
+#pragma once
 #include "Bitboard.h"
 
 // not A file constant

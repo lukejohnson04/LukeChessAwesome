@@ -1,7 +1,4 @@
 #pragma once
-#include "Zoborist.h"
-#include "FindBestMove.h"
-
 
 // 27 normally
 // 22 debug
@@ -11,12 +8,12 @@
 static const U64 bb_mask = (1ULL << TRANS_BITS) - 1;
 
 
-typedef enum {
+enum {
 	DONT_EXIST,
 	BOUND_EXACT,						// Best move from previous, a < s < b
 	BOUND_LOW,						// There's a refutation that cuts the node. If this is the type, the move stored is the refutation
 	BOUND_HIGH
-} NodeType;
+};
 
 typedef struct {
 	U64 key;
@@ -93,10 +90,10 @@ int TT_PositionSeenBefore(U64 hash);
 #define TRANS_PAWN_BITS 24
 #define TTP_SIZE ((1ULL << TRANS_PAWN_BITS))
 
-typedef struct {
+struct TTP_Entry {
 	U64 key;
 	int eval;
-} TTP_Entry;
+};
 
 
 TTP_Entry *TTP_GetEntry(U64 hash);

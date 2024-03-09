@@ -1,10 +1,4 @@
 #pragma once
-#include <stdint.h>
-#include <stdio.h>
-#include "Types.h"
-#if _WIN32 || _WIN64
-#include <intrin.h>
-#endif
 
 #define FileABB ((U64)0x0101010101010101ULL)
 #define FileBBB (FileABB << 1)
@@ -28,36 +22,6 @@
 #define fileBB(num) (FileABB << ((num)))
 
 
-// not A file constant
-extern const U64 not_a_file;
-
-// not H file constant
-extern const U64 not_h_file;
-
-// not HG file constant
-extern const U64 not_hg_file;
-
-// not AB file constant
-extern const U64 not_ab_file;
-
-extern const U64 black_half;
-extern const U64 white_half;
-
-
-
-enum {
-	a8, b8, c8, d8, e8, f8, g8, h8,
-	a7, b7, c7, d7, e7, f7, g7, h7,
-	a6, b6, c6, d6, e6, f6, g6, h6,
-	a5, b5, c5, d5, e5, f5, g5, h5,
-	a4, b4, c4, d4, e4, f4, g4, h4,
-	a3, b3, c3, d3, e3, f3, g3, h3,
-	a2, b2, c2, d2, e2, f2, g2, h2,
-	a1, b1, c1, d1, e1, f1, g1, h1,
-
-};
-
-
 #define set_bit(bitboard, square) (bitboard |= (1ULL << (square)))
 #define get_bit(bitboard, square) (bitboard & (1ULL << (square)))
 #define pop_bit(bitboard, square) (get_bit(bitboard, square) ? bitboard ^= (1ULL << (square)) : 0)
@@ -67,16 +31,34 @@ enum {
 
 
 static inline int pop_count(U64 bb) {
-	return __builtin_popcountll(bb);
+#if defined(_MSC_VER)
+    return int(_mm_popcnt_u64(bb));
+#else  // Assumed gcc or compatible compiler
+    return __builtin_popcountll(bb);
+
+#endif
 }
 
-static inline U16 lsb(U64 bb) {
+static inline Square lsb(U64 bb) {
 #if defined(__GNUC__)
-	return __builtin_ctzll(bb);
+	return int(__builtin_ctzll(bb));
 #elif defined(_MSC_VER)
+	#ifdef _WIN64
 	long unsigned idx = 0;
 	_BitScanForward64(&idx, bb);
-	return idx;
+	return Square(idx);
+	#else
+	unsigned long idx;
+	if (bb&0xffffffff) {
+		_BitScanForward(&idx, S32(bb));
+		return Square(idx);
+	} else {
+		_BitScanForward(&idx, S32(b >> 32));
+		return Square(idx + 32);
+	}
+	#endif
+# else
+	// Uh oh!
 #endif
 }
 
@@ -84,9 +66,9 @@ static inline void pop_lsb_discard(U64* bb) {
 	*bb &= (*bb - 1);
 }
 
-static inline U16 pop_lsb(U64* bb) {
-	U16 a = lsb(*bb);
-	*bb &= *bb - 1;
+static inline Square pop_lsb(U64 &bb) {
+	const Square a = lsb(bb);
+	bb &= bb - 1;
 	return a;
 }
 
@@ -135,3 +117,19 @@ static inline U64 flipVertical(U64 x) {
             ( (x >> 40) & 0x000000000000ff00) |
             ( (x >> 56) );
 }
+
+// not A file constant
+const U64 not_a_file = 18374403900871474942ULL;
+
+// not H file constant
+const U64 not_h_file = 9187201950435737471ULL;
+
+// not HG file constant
+const U64 not_hg_file = 4557430888798830399ULL;
+
+// not AB file constant
+const U64 not_ab_file = 18229723555195321596ULL;
+
+const U64 black_half = square_bb(32) - 1;
+const U64 white_half = (~0ULL) ^ black_half;
+

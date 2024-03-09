@@ -1,8 +1,4 @@
 #include "Transposition.h"
-#include <stdlib.h>
-#include <string.h>
-#include <assert.h>
-
 
 #define TT_SIZE 80000000 // ((1ULL << TRANS_BITS))
 
@@ -45,10 +41,10 @@ void TranspositionTableInit() {
    	//tt = malloc(TT_SIZE * sizeof(TT_Entry));
     memset(tt, 0, tt_size);
     printf("Transposition table size: %lld Mb\n", tt_size/1000000);
-    printf("Entries in table: %lld\n", TT_SIZE);
+    printf("Entries in table: %lld\n", (S64)TT_SIZE);
     printf("Sizeof TT_Entry: %llu\n", (long long unsigned int)sizeof(TT_Entry));
 
-    ttp = malloc((TTP_SIZE) * sizeof(TTP_Entry));
+    ttp = (TTP_Entry*)malloc((TTP_SIZE) * sizeof(TTP_Entry));
     memset(ttp, 0, TTP_SIZE*sizeof(TTP_Entry));
     U64 ttp_size = TTP_SIZE;
     ttp_size *= (U64)sizeof(TTP_Entry);
@@ -56,8 +52,7 @@ void TranspositionTableInit() {
     printf("Entries in pawn hash table: %lld\n", TTP_SIZE);
     printf("Sizeof TTP_Entry: %llu\n", (long long unsigned int)sizeof(TTP_Entry));
 
-
-	TT_Entry test_entry = CreateTTEntry(0ULL, MOVE_NONE, EVAL_NONE, DEPTH_NONE, DONT_EXIST, EVAL_NONE, 0, 1);
+	TT_Entry test_entry = CreateTTEntry(0ULL, MOVE_NONE, EVAL_NONE, DEPTH_NONE, DONT_EXIST, MOVE_TYPE_NONE, 0, 1);
 	printf("Test entry is pv: %d\n", TT_IsPvNode(&test_entry));
 }
 

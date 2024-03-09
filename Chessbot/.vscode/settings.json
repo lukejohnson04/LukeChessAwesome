@@ -1,6 +1,13 @@
 {
     "files.associations": {
         "compare": "c",
-        "type_traits": "c"
+        "type_traits": "c",
+        "evaluate.h": "c",
+        "position.h": "c",
+        "string.h": "c",
+        "c_array.h": "c",
+        "types.h": "c",
+        "stdio.h": "c",
+        "stdbool.h": "c"
     }
 }

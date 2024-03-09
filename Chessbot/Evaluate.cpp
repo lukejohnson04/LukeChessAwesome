@@ -1,12 +1,4 @@
 #include "Evaluate.h"
-#include "Position.h"
-#include <stdlib.h>
-#include <stdio.h>
-#include "Types.h"
-#include "Magic.h"
-#include <assert.h>
-#include "Transposition.h"
-
 
 int evaluated_positions=0;
 
@@ -121,22 +113,19 @@ static const int piece_values[PIECE_COUNT] = {
 static U64 pawn_shield_squares[4];
 static U64 castle_regions[4];
 
-//static U8 moves_for_knight_to_reach[64][64];
-
-
-static U8 chebyshev_dist[64][64];
-static U8 in_attack_range[64][64];
+static int chebyshev_dist[64][64];
+static bool in_attack_range[64][64];
 
 
 inline int get_piece_value(PieceType pt) {
 	return piece_values[pt];
 }
 
-static int get_chebyshev_dist(U16 sqr_1, U16 sqr_2) {
+static int get_chebyshev_dist(Square sqr_1, Square sqr_2) {
 	return MAX(abs((sqr_1 % 8) - (sqr_2 % 8)), abs((sqr_1 / 8) - (sqr_2 / 8)));
 }
 
-static inline int is_near(U16 sqr, U16 king) {
+static inline int is_near(Square sqr, Square king) {
 	return chebyshev_dist[sqr][king] <= 4;
 }
 
@@ -177,12 +166,12 @@ void EvalSystemInit() {
 	const int opening_pawn_bonus = 4;
 	const int endgame_pawn_bonus = 8;
 
-	for (int sqr=0; sqr<64; sqr++) {
+	for (Square sqr=0; sqr<64; sqr++) {
 		flip[BLACK][sqr] = sqr;
 	}
 
-	for (int sqr=a8; sqr<=h1; sqr++) {
-		for (int sqr2=a8; sqr2<=h1; sqr2++) {
+	for (Square sqr=a8; sqr<=h1; sqr++) {
+		for (Square sqr2=a8; sqr2<=h1; sqr2++) {
 			chebyshev_dist[sqr][sqr2] = get_chebyshev_dist(sqr, sqr2);
 			in_attack_range[sqr][sqr2] = is_near(sqr, sqr2);
 		}
@@ -200,7 +189,7 @@ void EvalSystemInit() {
 			passed_pawn_squares[WHITE][sqr] |= pawn_spans[sqr][WHITE] << 1;
 			passed_pawn_squares[BLACK][sqr] |= pawn_spans[sqr][BLACK] << 1;
 		}
-		bishop_control_map[sqr] = pop_count(piece_attacks[BISHOP][sqr]);
+		bishop_control_map[sqr] = (U8)pop_count(piece_attacks[BISHOP][sqr]);
 	}
 	for (int sqr=a8; sqr<=h1; sqr++) {
 		opening_pawn_map[WHITE][sqr] = opening_pawn_map[BLACK][flip[WHITE][sqr]];
@@ -347,14 +336,14 @@ inline int FlatEvaluate(Position *pos) {
 		pawn_control[WHITE] = (forward_w & not_a_file) >> 1 |  (forward_w & not_h_file) << 1;
 		pawn_control[BLACK] = (forward_b & not_a_file) >> 1 |  (forward_b & not_h_file) << 1;
 	}
-	const U64 control[2] = {PositionGetControlBB(pos, WHITE), PositionGetControlBB(pos, BLACK)};
+	const U64 control[2] = {PositionGetControlBB<WHITE>(pos), PositionGetControlBB<BLACK>(pos)};
 	const int minor_piece_unprotected_penalty = 5;
 
 
 	// check if pawn hash table entry exists
-	TTP_Entry *ttp = TTP_GetEntry(pos->st->hash_pawns);
-	if (ttp) {
-		material[WHITE] += ttp->eval;
+	TTP_Entry *pawn_tt_entry = TTP_GetEntry(pos->st->hash_pawns);
+	if (pawn_tt_entry) {
+		material[WHITE] += pawn_tt_entry->eval;
 	} else {
 		int pawn_eval[2]={0};
 		// backwards pawns
@@ -369,7 +358,7 @@ inline int FlatEvaluate(Position *pos) {
 		// now evaluate them individually
 		U64 pawn_iter = pos->pieceBB[PAWN];
 		while (pawn_iter) {
-			U16 sqr = pop_lsb(&pawn_iter);
+			Square sqr = pop_lsb(pawn_iter);
 			Color color = PositionGetColor(pos, sqr);
 
 			// greater bonus the fewer pieces there are on the board
@@ -390,7 +379,7 @@ inline int FlatEvaluate(Position *pos) {
 	// passed pawns
 	U64 pawn_iter = pos->pieceBB[PAWN];
 	while (pawn_iter) {
-		U16 sqr = pop_lsb(&pawn_iter);
+		Square sqr = pop_lsb(pawn_iter);
 		Color color = PositionGetColor(pos, sqr);
 		if ((passed_pawn_squares[color][sqr] & pos->pieceBB[PAWN]) == 0) {
 			int bonus;
@@ -403,7 +392,7 @@ inline int FlatEvaluate(Position *pos) {
 	for (PieceType pt = KNIGHT; pt<=QUEEN; pt++) {
 		U64 pieces = pos->pieceBB[pt];
 		while (pieces) {
-			U16 sqr = pop_lsb(&pieces);
+			Square sqr = pop_lsb(pieces);
 			Color color = PositionGetColor(pos, sqr);
 
 			piece_attackers[color] += in_attack_range[pos->king_squares[!color]][sqr];
@@ -416,6 +405,7 @@ inline int FlatEvaluate(Position *pos) {
 			U64 attacks;
 			switch(pt) {
 			case KNIGHT:
+			{
 				piece_eval += (centralized_knight_map[sqr]-2) * 4;
 				// // bonus if protected by pawns
 				const int protected_bonus_knight = 8;
@@ -427,8 +417,10 @@ inline int FlatEvaluate(Position *pos) {
 				// penalty for unprotected
 				// this code just dont work lol control isnt in sync
 				// outpost bonus
+			}
 				break;
 			case BISHOP:
+			{
 				pseudo = piece_attacks[BISHOP][sqr];
 				// bonus for pieces it controls
 				// make this faster
@@ -446,7 +438,9 @@ inline int FlatEvaluate(Position *pos) {
 				// }
 				// penalty for unprotected
 				break;
+			}
 			case ROOK:
+			{
 				// bonus for semi open file
 				const U64 blocking_pawns = pawn_spans[sqr][color] & pos->pieceBB[PAWN];
 				if (blocking_pawns == 0) {
@@ -470,6 +464,7 @@ inline int FlatEvaluate(Position *pos) {
 				if (square_bb(sqr) & (color == WHITE ? Rank7BB : Rank2BB)) {
 					piece_eval += rook_on_7th_bonus;
 				}
+			}
 				break;
 			case QUEEN:
 				break;
@@ -532,7 +527,7 @@ inline int FlatEvaluate(Position *pos) {
 		const int king_semiopen_near_penalty = 11;
 		const int king_open_near_penalty = 14;
 
-		for (Color color=WHITE; color<=BLACK; color++) {
+		for (int color=WHITE; color<=BLACK; color++) {
 			// king on semi open or open file, or semi open or open file next to king
 			if (square_bb(pos->king_squares[color]) & open_files) {
 				safety_penalty[color] += king_open_penalty;
@@ -541,14 +536,14 @@ inline int FlatEvaluate(Position *pos) {
 			}
 			// squares next to king
 			if (pos->king_squares[color]%8 != 0) {
-				U16 left_sqr = pos->king_squares[color]-1;
+				Square left_sqr = pos->king_squares[color]-1;
 				if (get_bit(open_files, left_sqr)) {
 					safety_penalty[color] += king_open_near_penalty;
 				} else if (get_bit(semi_open_files, left_sqr)) {
 					safety_penalty[color] += king_semiopen_near_penalty;
 				}
 			} if (pos->king_squares[color]%8 != 7) {
-				U16 right_sqr = pos->king_squares[color]+1;
+				Square right_sqr = pos->king_squares[color]+1;
 				if (get_bit(open_files, right_sqr)) {
 					safety_penalty[color] += king_open_near_penalty;
 				} else if (get_bit(semi_open_files, right_sqr)) {
@@ -617,4 +612,53 @@ inline int FlatEvaluate(Position *pos) {
 	evaluated_positions++;
 	// Defenders and attackers near king
 	return material[pos->turn] - material[!pos->turn];
+}
+
+int StaticExchangeEvaluation(Position *pos, U16 move, Color turn) {
+	const Square sqr = to_sqr(move);
+	Square attacker_pos = from_sqr(move);
+	// immediate attackers
+	U64 xRayUpdate = pos->pieceBB[PAWN] | pos->pieceBB[BISHOP] | pos->pieceBB[ROOK] | pos->pieceBB[QUEEN];
+	
+	U64 occupancy = pos->pieceBB[ANY];
+	U64 attackers[2];
+	U64 color_bb[2] = {pos->colorBB[WHITE], pos->colorBB[BLACK]};
+
+	attackers[WHITE] = see_attackers_to(pos, sqr, occupancy, WHITE, color_bb[WHITE]);
+	attackers[BLACK] = see_attackers_to(pos, sqr, occupancy, BLACK, color_bb[BLACK]);
+
+	int scores[32];
+	int scores_index=0;
+	scores[0] = get_piece_value(PositionGetPiece(pos, sqr));
+	// undefended
+	PieceType pt = PositionGetPiece(pos, from_sqr(move));
+	//attackers[!turn] = attackers_to_col(&pos, sqr, occupancy, !turn);
+	// This is the piece currently on the square
+	do {
+		scores_index++;
+		scores[scores_index] = get_piece_value(pt) - scores[scores_index-1];
+		if (MAX(-scores[scores_index-1], scores[scores_index]) < 0) {
+			break;
+		}
+		pop_bit(occupancy, attacker_pos);
+		pop_bit(color_bb[turn], attacker_pos);
+		pop_bit(attackers[turn], attacker_pos);
+
+		// if there could be x ray pieces behind it, update everything
+		if (get_bit(xRayUpdate, attacker_pos)) {
+			attackers[WHITE] = see_attackers_to(pos, sqr, occupancy, WHITE, color_bb[WHITE]);
+			attackers[BLACK] = see_attackers_to(pos, sqr, occupancy, BLACK, color_bb[BLACK]);
+		}
+		turn = !turn;
+		attacker_pos = GetLeastValuablePiece(pos, attackers[turn], &pt);
+	} while (attacker_pos != SQUARE_NONE);
+	while (--scores_index) {
+		scores[scores_index-1] = -MAX(-scores[scores_index-1], scores[scores_index]);
+	}
+	// heres how it works:
+	// iterative over every attacker of the piece. take with lowest value piece.
+	// switch sides. continue.
+	// when there are no attackers left, we have our final value
+	// there can't be x ray pieces behind knight or king
+	return scores[0];
 }
