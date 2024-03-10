@@ -23,6 +23,7 @@ struct PositionState {
 	U64 hash;
 	U64 hash_pawns;
 	U64 blockers_for_king[2];
+	U64 checkers;
 	Square king_squares[2];
 	Square en_passant_square;
 	U16 last_move;
@@ -33,6 +34,7 @@ struct PositionState {
 	int castling_rights;
 	int castled;
 	U64 control[2];
+	U64 control_through_king[2];
 	int flag_generated_control[2];
 	int static_eval;
 };
@@ -83,7 +85,7 @@ static inline int IsRepitition(Position *position) {
 
 // U64 PositionGetControlBB(Position *position, Color turn);
 
-U64 Pieces(Position *position, PieceType pt, Color color);
+constexpr U64 Pieces(Position *position, PieceType pt, Color color);
 
 U64 attackers_to_col(Position* position, Square target, U64 occupied, Color color);
 U64 attackers_to(Position* position, Square target, U64 occupied);

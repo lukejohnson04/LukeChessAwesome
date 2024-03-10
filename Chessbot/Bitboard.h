@@ -133,3 +133,15 @@ const U64 not_ab_file = 18229723555195321596ULL;
 const U64 black_half = square_bb(32) - 1;
 const U64 white_half = (~0ULL) ^ black_half;
 
+
+constexpr U64 shift(U64 bb, Direction d) {
+	return d == NORTH ? bb >> 8
+			: d == SOUTH ? bb << 8
+			: d == EAST ? (bb & not_h_file) << 1
+			: d == WEST ? (bb & not_a_file) >> 1
+			: d == NORTH_EAST ? (bb & not_h_file) >> 7
+			: d == NORTH_WEST ? (bb & not_a_file) >> 9
+			: d == SOUTH_EAST ? (bb & not_h_file) << 9
+			: d == SOUTH_WEST ? (bb & not_a_file) << 7
+			: 0;
+}

@@ -110,6 +110,20 @@ enum {
 	SQUARE_COUNT=64
 };
 
+enum Direction : int {
+	NORTH = 8,
+	EAST = -1,
+	SOUTH = -NORTH,
+	WEST = -EAST,
+
+	NORTH_EAST = NORTH + EAST,
+	NORTH_WEST = NORTH + WEST,
+	SOUTH_EAST = SOUTH + EAST,
+	SOUTH_WEST = SOUTH + WEST,
+	
+	DIR_COUNT=8
+};
+
 // Flip color - ugly, i know
 // constexpr Color operator~(Color c) { return Color(c ^ BLACK); }
 

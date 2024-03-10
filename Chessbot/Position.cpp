@@ -308,27 +308,28 @@ void PositionInit(Position* pos) {
 
 
 
-constexpr U64 CalculateBlockers(Position* pos, Color color) {
+constexpr U64 CalculateBlockersAndCheckers(Position* pos, Color color) {
 	U64 blockers = 0ULL;
 	//U64 king_bb = square_bb(pos->king_squares[color]);// Pieces(pos, KING, color);
 	Square king_pos = pos->king_squares[color];
 	U64 enemies = pos->colorBB[!color];
 	
-	const U64 rook_attacks = enemies & (pos->pieceBB[ROOK] | pos->pieceBB[QUEEN]) & piece_attacks[ROOK][king_pos];
-	const U64 bishop_attacks =  enemies & (pos->pieceBB[BISHOP] | pos->pieceBB[QUEEN]) & piece_attacks[BISHOP][king_pos];
-	U64 attacks = rook_attacks | bishop_attacks;
+	const U64 rook_attacks = (pos->pieceBB[ROOK] | pos->pieceBB[QUEEN]) & piece_attacks[ROOK][king_pos];
+	const U64 bishop_attacks = (pos->pieceBB[BISHOP] | pos->pieceBB[QUEEN]) & piece_attacks[BISHOP][king_pos];
+	U64 attacks = (rook_attacks | bishop_attacks) & enemies;
 	//rook_attacks &= (pos->pieceBB[ROOK] | pos->pieceBB[QUEEN]) & enemies;
 	while (attacks) {
-		S32 sqr = pop_lsb(attacks);
+		Square sqr = pop_lsb(attacks);
 
 		U64 between = BetweenBB[sqr][king_pos];
-		//pop_bit(between, king_pos);
+
 		// if attack piece is hugging king its definitely check
-		if (!between) {
-			set_bit(blockers, king_pos);
-			pos->st->is_check = 1;
-			continue;
-		}
+		// if (!between) {
+		// 	set_bit(blockers, king_pos);
+		// 	set_bit(pos->st->checkers, sqr);
+		// 	pos->st->is_check = 1;
+		// 	continue;
+		// }
 		const U64 enemies_between = between & enemies;
 		if (enemies_between) {
 			continue;
@@ -336,6 +337,7 @@ constexpr U64 CalculateBlockers(Position* pos, Color color) {
 		const U64 same_color_blockers = between & pos->colorBB[color];
 		if (!same_color_blockers) {
 			set_bit(blockers, king_pos);
+			set_bit(pos->st->checkers, sqr);
 			pos->st->is_check = 1;
 			continue;
 		}
@@ -344,59 +346,10 @@ constexpr U64 CalculateBlockers(Position* pos, Color color) {
 			set_bit(blockers, lsb(same_color_blockers));
 		}
 	}
-	/*for (PieceType pt = BISHOP; pt <= QUEEN; pt++) {
-		U64 pieces = pos->pieceBB[pt] & enemies;
-		while (pieces) {
-			const U16 piece_pos = pop_lsb(&pieces);
-			U64 pseudo_attacks = piece_attacks[pt][piece_pos];
-			if (get_bit(pseudo_attacks, king_pos) == 0) {
-				continue;
-			}
-			const U64 between = BetweenBB[piece_pos][king_pos];
-			pseudo_attacks = between & pos->pieceBB[ANY];
-			int pop = pop_count(pseudo_attacks);
-			if (pop_count(pseudo_attacks) == 1) {
-				blockers |= king_bb;
-			} else if (pop == 2) {
-				pseudo_attacks ^= king_bb;
-				set_bit(blockers, lsb(pseudo_attacks));
-			}
-			// U16 sqr = pop_lsb(&pieces);
 
-			// if (!aligned(sqr, king_pos)) {
-			// 	continue;
-			// }
-			// U64 between = BetweenBB[sqr][king_pos];
-			// // just squares for the ray of the attack
-			// U64 att_bb = attacks_bb(pt, sqr, pos->pieceBB[ANY]);
-			// if (att_bb & king_bb) {
-			// 	// in check
-			// 	blockers |= king_bb;
-			// 	continue;
-			// }
-
-			// att_bb = piece_attacks[pt][sqr];
-			// // take away king square
-			// between &= (~king_bb);
-			// between &= att_bb;
-			// if (between & enemies) {
-			// 	continue;
-			// }
-			// // see which pieces are in the way
-			// between &= pos->colorBB[color];
-			// // if there are any of their own color between us
-			// // could be useful for discovered checks in the future
-
-			// // we now have all the pieces between the sniper and the king. If there is exactly ONE piece
-			// // of our same color, the king will be in check if it moves, so we add it to our bitboard of blockers.
-			// if (between) {
-			// 	if (!more_than_one(between)) {
-			// 		set_bit(blockers, lsb(between));
-			// 	}
-			// }
-		}
-	}
-	*/
+	pos->st->checkers |= (piece_attacks[KNIGHT][king_pos] & (pos->pieceBB[KNIGHT] & pos->colorBB[!color]));
+	pos->st->checkers |= (PawnControlBB[!color][king_pos] & Pieces(pos, PAWN, !color));
+	pos->st->is_check = pos->st->checkers ? 1 : 0;
 	return blockers;
 }
 
@@ -406,10 +359,14 @@ static inline U64 CalculateControlSquares(Position *pos) {
 	const U64 color_bb = pos->colorBB[turn];
 	const U64 pawns = pos->pieceBB[PAWN] & color_bb;
 	U64 pieces = color_bb ^ pawns;
+
+	U64 occupancy_through_king = pos->pieceBB[ANY] ^ square_bb(pos->king_squares[!turn]);
+
 	while (pieces) {
 		Square square = pop_lsb(pieces);
 		PieceType pt = PositionGetPiece(pos, square);
 		res |= attacks_bb(pt, square, pos->pieceBB[ANY]);
+		pos->st->control_through_king[turn] |= attacks_bb(pt, square, occupancy_through_king);
 	}
 	// control
 	U64 forward = pawns;
@@ -420,6 +377,7 @@ static inline U64 CalculateControlSquares(Position *pos) {
 	}
 	res |= (forward & not_a_file) >> 1;
 	res |= (forward & not_h_file) << 1;
+	pos->st->control_through_king[turn] |= res;
 	return res;
 }
 
@@ -428,6 +386,7 @@ inline U64 PositionGetControlBB(Position *position) {
 	// if already generated, return it
 	if (!position->st->flag_generated_control[turn]) {
 		position->st->control[turn] = CalculateControlSquares<turn>(position);
+		
 		position->st->flag_generated_control[turn] = 1;
 	}
 	// otherwise generate it and return it
@@ -477,12 +436,10 @@ static constexpr inline PieceType promotion_type_to_pt(U16 promotion_type) {
 	return ANY;
 }
 
-
 void PositionSwitchTurn(Position *pos) {
 	pos->turn = !pos->turn;
 	pos->st->hash ^= ZHashGetRandTurn();
 }
-
 
 void PositionMakeNullMove(Position* pos) {
 	const int prev_ep = pos->st->en_passant_square;
@@ -503,7 +460,7 @@ void PositionMakeNullMove(Position* pos) {
 	pos->st->static_eval = prev_static_eval == EVAL_NONE ? EVAL_NONE : -prev_static_eval;
 
 	PositionSwitchTurn(pos);
-	pos->st->blockers_for_king[pos->turn] = CalculateBlockers(pos, pos->turn);
+	pos->st->blockers_for_king[pos->turn] = CalculateBlockersAndCheckers(pos, pos->turn);
 
 	pos->ply++;
 }
@@ -638,9 +595,10 @@ void PositionMakeMove(Position* pos, U16 move) {
 	pos->st->hash ^= ZHashGetRandCastle(pos->st->castling_rights);
 	//RecalculateTotalBitmasks(pos);
 	// note: calculate blockers also calculates if the position is check
-	pos->st->blockers_for_king[pos->turn] = CalculateBlockers(pos, pos->turn);
+	pos->st->blockers_for_king[pos->turn] = CalculateBlockersAndCheckers(pos, pos->turn);
 	
-	pos->st->is_check = PositionIsCheck(pos, pos->turn);
+	// pos->st->is_check = PositionIsCheck(pos, pos->turn);
+	// pos->st->is_check = PositionIsCheck(pos, pos->turn);
 	// update controlled squares
 	//RecalculateControlSquares(pos);
 	pos->ply++;
@@ -819,11 +777,13 @@ fin:
 	pos->st->king_squares[1] = pos->king_squares[1];
 
 	RecalculateTotalBitmasks(pos);
-	pos->st->blockers_for_king[pos->turn] = CalculateBlockers(pos, pos->turn);
-	pos->st->blockers_for_king[!pos->turn] = CalculateBlockers(pos, !pos->turn);
+	pos->st->blockers_for_king[pos->turn] = CalculateBlockersAndCheckers(pos, pos->turn);
+	pos->st->blockers_for_king[!pos->turn] = CalculateBlockersAndCheckers(pos, !pos->turn);
 
 	pos->st->castled = 0;
 	pos->st->hash = ZHash(pos);
+	
+	// this function is NOT up to date
 	RecalculateControlSquares(pos);
 }
 
@@ -838,41 +798,35 @@ Moves PositionGenerateEvasions(Position* position) {
 	constexpr Color them = !turn;
 	Moves moves;
 	moves.count = 0;
+
 	const U64 occupancy = position->pieceBB[ANY];
 	U64 poss_squares = ~position->colorBB[turn];
 
 	Square king_pos = position->king_squares[turn];
 	const U64 king_bb = square_bb(king_pos);
 
-
-	//const U64 controlled = PositionGetControlBB(position, them);
+	PositionGetControlBB<them>(position);
+	const U64 controlled = position->st->control_through_king[them];
 	
 	const U64 enemies = position->colorBB[them];
 	//PositionGenerateKingMoves(position, &moves, position->turn, poss_squares);
 	// king captures and evasions
 	{
-		U64 king_moves = piece_attacks[KING][king_pos] & poss_squares;//& ~(controlled);
+		U64 king_moves = piece_attacks[KING][king_pos] & poss_squares;
 		while (king_moves) {
 			Square target = pop_lsb(king_moves);
-			if (attackers_to_col(position, target, position->pieceBB[ANY] & (~king_bb), them) == 0ULL) {
+			if (get_bit(controlled, target) == 0ULL) {
 				AddMove(&moves, CreateMove(king_pos, target));
 			}
 		}
 	}
 	// only generate blocks and captures
-	U64 king_attackers = attackers_to_col(position, king_pos, occupancy, them);
-	// double check
-	if (more_than_one(king_attackers)) {
-		return moves;
-	}
 	// capture
-	poss_squares = king_attackers;
-	// block
-	const U64 between = BetweenBB[king_pos][lsb(king_attackers)];
-	poss_squares |= between;
+	poss_squares = position->st->checkers | BetweenBB[king_pos][lsb(position->st->checkers)];
 
 	// pawn moves
 	// Currently doesnt check for pins
+
 	const int start_ind = moves.count;
 	GeneratePawnMoves<turn,MOVE_TYPE_EVASION>(position, &moves, poss_squares);
 	
@@ -882,22 +836,41 @@ Moves PositionGenerateEvasions(Position* position) {
 			ind--;
 		}
 	}
-	PositionGeneratePieceMoves<KNIGHT>(position, &moves, turn, poss_squares);
-	PositionGeneratePieceMoves<BISHOP>(position, &moves, turn, poss_squares);
-	PositionGeneratePieceMoves<ROOK>(position, &moves, turn, poss_squares);
-	PositionGeneratePieceMoves<QUEEN>(position, &moves, turn, poss_squares);
+	PositionGeneratePieceMoves<KNIGHT,turn>(position, &moves, poss_squares);
+	PositionGeneratePieceMoves<BISHOP,turn>(position, &moves, poss_squares);
+	PositionGeneratePieceMoves<ROOK,turn>(position, &moves, poss_squares);
+	PositionGeneratePieceMoves<QUEEN,turn>(position, &moves, poss_squares);
 	return moves;
 }
 
-template<PieceType pt>
-static inline void PositionGeneratePieceMoves(Position* position, Moves* moves, Color turn, U64 target) {
+template<PieceType pt, Color turn>
+static inline void PositionGeneratePieceMoves(Position* position, Moves* moves, U64 target) {
 	U64 bb = position->pieceBB[pt] & position->colorBB[turn];
-	int cnt = pop_count(bb);
-	while (cnt--) {
+	while (bb) {
 		Square piece_pos = pop_lsb(bb);
-		U64 attacks = attacks_bb<pt>(piece_pos, position->pieceBB[ANY]) & target;
+		U64 attacks;
+		if constexpr (pt == KNIGHT) {
+			attacks = piece_attacks[KNIGHT][piece_pos] & target;
+		} else {
+			attacks = attacks_bb<pt>(piece_pos, position->pieceBB[ANY]) & target;
+		}
+		
 		if (get_bit(position->st->blockers_for_king[turn], piece_pos)) {
-			attacks &= LineBB[piece_pos][position->king_squares[turn]];
+			if constexpr (pt == KNIGHT) {
+				continue;
+			} else if constexpr (pt == BISHOP) {
+				if (get_bit(piece_attacks[ROOK][piece_pos],position->king_squares[turn])) {
+					continue;
+				}
+				attacks &= LineBB[piece_pos][position->king_squares[turn]];			
+			} else if constexpr (pt == ROOK) {
+				if (get_bit(piece_attacks[BISHOP][piece_pos],position->king_squares[turn])) {
+					continue;
+				}
+				attacks &= LineBB[piece_pos][position->king_squares[turn]];
+			} else if constexpr (pt == QUEEN) {
+				attacks &= LineBB[piece_pos][position->king_squares[turn]];			
+			}
 		}
 		while (attacks) {
 			moves->moves[moves->count++] = CreateMove(piece_pos, pop_lsb(attacks));
@@ -916,46 +889,40 @@ static inline void PositionGenerateKingMoves(Position *position, Moves *moves, U
 }
 
 
+
+
 // TODO: different protocol for generating moves based on whether you're in check or not
 template<MoveType type, Color turn>
 Moves PositionGenerateMoves(Position* position) {
-	if (position->st->is_check) {
-		return PositionGenerateEvasions<turn>(position);
-	}
-
-	const U64 controlled = PositionGetControlBB<!turn>(position);
 	Moves moves;
 	moves.count = 0;
+		
+	const U64 controlled = PositionGetControlBB<!turn>(position);
+	const U64 target = ~position->colorBB[turn];
+	if (position->st->checkers && !more_than_one(position->st->checkers)) {
+		// evasions
+		moves = PositionGenerateEvasions<turn>(position);
+		return moves;
 	
-	U64 target;
-	if constexpr (type != MOVE_TYPE_CAPTURE) {
-	 	target = ~position->colorBB[turn];
-	} else if constexpr (type == MOVE_TYPE_CAPTURE) {
-	 	target = position->colorBB[!turn];
-	 	if (position->st->en_passant_square) {
-	 		set_bit(target, position->st->en_passant_square);
-	 	}
-	}
-
-
-	// king and pawn are the only pieces capable of generating illegal moves - for now
-	//PositionGeneratePieceMoves(position, &moves, KING, turn, target);
-	// pawns can move to any square that doesn't also have a piece of the same color on it
-	GeneratePawnMoves<turn,type>(position, &moves, target);
-	// int p_cnt=moves.count;
-	PositionRemoveIllegalMoves(position, &moves);
-	if constexpr (type != MOVE_TYPE_EVASION) {
-		GenerateCastlingMoves<turn>(position, &moves);
-	}
-	PositionGenerateKingMoves<turn>(position, &moves, target & (~controlled));
+	} else if (more_than_one(position->st->checkers)) {
+		PositionGenerateKingMoves<turn>(position, &moves, target & (~controlled));
+		return moves;
 	
-	// for (PieceType pt = KNIGHT; pt <= QUEEN; pt++) {
-	// 	PositionGeneratePieceMoves(position, &moves, pt, turn, target);
-	// }
-	PositionGeneratePieceMoves<KNIGHT>(position, &moves, turn, target);
-	PositionGeneratePieceMoves<BISHOP>(position, &moves, turn, target);
-	PositionGeneratePieceMoves<ROOK>(position, &moves, turn, target);
-	PositionGeneratePieceMoves<QUEEN>(position, &moves, turn, target);
+	} else {
+		// pawns can move to any square that doesn't also have a piece of the same color on it
+		GeneratePawnMoves<turn,type>(position, &moves, target);
+		// int p_cnt=moves.count;
+		PositionRemoveIllegalMoves(position, &moves);
+		if constexpr (type != MOVE_TYPE_EVASION) {
+			GenerateCastlingMoves<turn>(position, &moves);
+		}
+		PositionGenerateKingMoves<turn>(position, &moves, target & (~controlled));
+		
+		PositionGeneratePieceMoves<KNIGHT,turn>(position, &moves, target);
+		PositionGeneratePieceMoves<BISHOP,turn>(position, &moves, target);
+		PositionGeneratePieceMoves<ROOK,turn>(position, &moves, target);
+		PositionGeneratePieceMoves<QUEEN,turn>(position, &moves, target);
+	}
 
 	return moves;
 }
@@ -1002,80 +969,79 @@ static inline void GenerateAndAppendPawnPromotions(U16 move, Moves* moves) {
 
 template<Color turn, MoveType type>
 inline void GeneratePawnMoves(Position* position, Moves* moves, U64 target) {
-	U64 pawns_bb = position->pieceBB[PAWN] & position->colorBB[turn];
-	constexpr U64 const_rank_7_pawns = turn == WHITE ? Rank7BB : Rank2BB;
-	const U64 pawns_rank7 = pawns_bb & const_rank_7_pawns;
-	
+	constexpr U64 PRank7BB = turn == WHITE ? Rank7BB : Rank2BB;
+	constexpr U64 PRank3BB = turn == WHITE ? Rank3BB : Rank6BB;
 
-	pawns_bb ^= pawns_rank7;
+	constexpr Direction Up = turn == WHITE ? NORTH : SOUTH;
+	constexpr Direction UpLeft = turn == WHITE ? NORTH_WEST : SOUTH_WEST;
+	constexpr Direction UpRight = turn == WHITE ? NORTH_EAST : SOUTH_EAST;
+
+	U64 pawns_not_on_7 = position->pieceBB[PAWN] & position->colorBB[turn] & (~PRank7BB);
+	U64 pawns_on_7 = position->pieceBB[PAWN] & position->colorBB[turn] & PRank7BB;
 
 	U64 enemies = position->colorBB[!turn];
 	U64 free_spaces = ~(position->pieceBB[ANY]);
-	
-	// there are 5 parts to generating a pawns moves
-	U64 forward;
-	if constexpr (turn == WHITE) {
-		forward = (pawns_bb >> 8);
-	} else if constexpr (turn == BLACK) {
-		forward = (pawns_bb << 8);
-	}
-	U64 diagleft 	= (forward & not_a_file) >> 1;
-	U64 diagright 	= (forward & not_h_file) << 1;
 
-	forward &= free_spaces;
-	U64 forward_dbl = forward & (turn == WHITE ? Rank3BB : Rank6BB);
-	forward_dbl 	= (turn == WHITE ? (forward_dbl >> 8) : (forward_dbl << 8));
-	forward_dbl &= free_spaces;
-	// update squares controlled by pawns
-	//position->st->control[turn] |= diagleft | diagright;
-	
 	{
 		// 1. Directly forward move
-		forward &= target;
-		while (forward) {
-			Square to = pop_lsb(forward);
-			U16 move = CreateMove(to + (turn == WHITE ? 8 : -8), to);
-			AddMove(moves, move);
+		U64 forward_1 = shift(pawns_not_on_7,Up) & free_spaces;
+		U64 forward_2 = shift(forward_1 & PRank3BB,Up) & free_spaces;
+
+		if constexpr (type == MOVE_TYPE_EVASION) {
+			forward_1 &= target;
+			forward_2 &= target;
+		}
+		
+		while (forward_1) {
+			Square to = pop_lsb(forward_1);
+			moves->moves[moves->count++] = CreateMove(to + Up, to);
 		}
 
 		// 2. Double pawn move
-		forward_dbl &= target;
-		while (forward_dbl) {
-			Square to = pop_lsb(forward_dbl);
-			U16 move = CreateMove(to + (turn == WHITE ? 16 : -16), to);
-			AddMove(moves, move);
+		while (forward_2) {
+			Square to = pop_lsb(forward_2);
+			moves->moves[moves->count++] = CreateMove(to + Up + Up, to);
 		}
 	}
+
 	// 3. captures and en passant
-	{
-		diagleft &= enemies & target;
-		diagright &= enemies & target;
-		while (diagleft) {
-			Square to = pop_lsb(diagleft);
-			U16 move = CreateMove(to + (turn == WHITE ? 9 : -7), to);
-			AddMove(moves, move);
+	if constexpr (type == MOVE_TYPE_CAPTURE || type == MOVE_TYPE_NORMAL || type == MOVE_TYPE_EVASION) {
+		U64 capture_1 = shift(pawns_not_on_7,UpLeft);
+		U64 capture_2 = shift(pawns_not_on_7,UpRight);
+
+		if constexpr (type == MOVE_TYPE_EVASION) {
+			capture_1 &= position->st->checkers & target;
+			capture_2 &= position->st->checkers & target;
+		} else if constexpr (type == MOVE_TYPE_NORMAL) {
+			capture_1 &= enemies;
+			capture_2 &= enemies;
 		}
-		while (diagright) {
-			Square to = pop_lsb(diagright);
-			U16 move = CreateMove(to + (turn == WHITE ? 7 : -9), to);
-			AddMove(moves, move);
+
+		while (capture_1) {
+			Square to = pop_lsb(capture_1);
+			moves->moves[moves->count++] = CreateMove(to + UpLeft, to);
 		}
+		while (capture_2) {
+			Square to = pop_lsb(capture_2);
+			moves->moves[moves->count++] = CreateMove(to + UpRight, to);
+		}
+
 		if (position->st->en_passant_square) {
-			U64 ep_capture_bb = pawns_bb & PawnControlBB[turn][position->st->en_passant_square];
+			U64 ep_capture_bb = pawns_not_on_7 & PawnControlBB[turn][position->st->en_passant_square];
 			while (ep_capture_bb) {
-				Square to = pop_lsb(ep_capture_bb);
-				U16 move = CreateMove(to, position->st->en_passant_square) | EN_PASSANT;
-				AddMove(moves, move);
+				Square pos = pop_lsb(ep_capture_bb);
+				moves->moves[moves->count++] = CreateMove(pos, position->st->en_passant_square) | EN_PASSANT;
 			}
 		}
 	}
+
 	// 4. promotions
-	if (pawns_rank7) {
+	if (pawns_on_7) {
 		U64 promotions;
 		if constexpr (turn == WHITE) {
-			promotions = (pawns_rank7 >> 8);
+			promotions = (pawns_on_7 >> 8);
 		} else {
-			promotions = (pawns_rank7 << 8);
+			promotions = (pawns_on_7 << 8);
 		}
 		U64 promotions_left = ((promotions & not_a_file) >> 1) & enemies & target;
 		U64 promotions_right = ((promotions & not_h_file) << 1) & enemies & target;
@@ -1251,7 +1217,7 @@ inline U64 attackers_to(Position *pos, Square target, U64 occupied) {
 }
 
 
-U64 Pieces(Position *position, PieceType pt, Color color) {
+constexpr U64 Pieces(Position *position, PieceType pt, Color color) {
 	return position->pieceBB[pt] & position->colorBB[color];
 }
 
@@ -1297,6 +1263,7 @@ int IsPseudoLegal(Position *position, U16 move) {
 
 
 inline int IsMoveLegal(Position* position, U16 move) {
+	// only used for pawns right now lol
 	const U16 special = get_special_type(move);
 	Square from = from_sqr(move);
 	Square to = to_sqr(move);
@@ -1328,7 +1295,7 @@ inline int IsMoveLegal(Position* position, U16 move) {
 		// if (get_bit(position->st->control[position->turn], king_sqr) != 0) {
 		// 	is_check = 1;
 		// }
-		U64 blockers = CalculateBlockers(position, !position->turn);
+		U64 blockers = CalculateBlockersAndCheckers(position, !position->turn);
 		if (get_bit(blockers,king_sqr)) {
 			is_check = 1;
 		}
