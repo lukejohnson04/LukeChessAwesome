@@ -24,7 +24,7 @@
 
 #define set_bit(bitboard, square) (bitboard |= (1ULL << (square)))
 #define get_bit(bitboard, square) (bitboard & (1ULL << (square)))
-#define pop_bit(bitboard, square) (get_bit(bitboard, square) ? bitboard ^= (1ULL << (square)) : 0)
+#define pop_bit(bitboard, square) (bitboard ^= (1ULL << (square)))
 #define square_bb(square) (1ULL << (square))
 // handy trick to see if there is more than one bit
 #define more_than_one(bb) (bb & (bb - 1))
@@ -62,8 +62,8 @@ static inline Square lsb(U64 bb) {
 #endif
 }
 
-static inline void pop_lsb_discard(U64* bb) {
-	*bb &= (*bb - 1);
+static inline void pop_lsb_discard(U64 &bb) {
+	bb &= bb - 1;
 }
 
 static inline Square pop_lsb(U64 &bb) {
@@ -76,7 +76,7 @@ static inline void DebugOutputBB(U64 bb) {
 	printf("\n");
 	for (int i = 0; i < 8; i++) {
 		for (int n = 0; n < 8; n++) {
-			printf("%lld", 1 & (bb >> (i * 8 + n)));
+			printf("%lu", 1 & (bb >> (i * 8 + n)));
 		}
 		printf("\n");
 	}
@@ -129,6 +129,12 @@ const U64 not_hg_file = 4557430888798830399ULL;
 
 // not AB file constant
 const U64 not_ab_file = 18229723555195321596ULL;
+
+constexpr U64 castle_path_white_kingside = (1ULL << f1) | (1ULL << g1);
+constexpr U64 castle_path_black_kingside = (1ULL << f8) | (1ULL << g8);
+constexpr U64 castle_path_white_queenside = (1ULL << b1) | (1ULL << c1) | (1ULL << d1);
+constexpr U64 castle_path_black_queenside = (1ULL << b8) | (1ULL << c8) | (1ULL << d8);
+
 
 const U64 black_half = square_bb(32) - 1;
 const U64 white_half = (~0ULL) ^ black_half;

@@ -20,22 +20,20 @@ void DebugMoves(Moves moves);
 
 // Board state linked list
 struct PositionState {
-	U64 hash;
-	U64 hash_pawns;
-	U64 blockers_for_king[2];
-	U64 checkers;
-	Square king_squares[2];
-	Square en_passant_square;
+	U64 hash; //
+	U64 hash_pawns; //
+	U64 blockers_for_king[2]; //
+	U64 checkers; //
+	Square king_squares[2]; //
+	Square en_passant_square=SQUARE_NONE;
 	U16 last_move;
-	PieceType captured_piece;
+	PieceType captured_piece=ANY;
 	
-	int captured;
-	int is_check;
+	int captured=0;
 	int castling_rights;
 	int castled;
-	U64 control[2];
-	U64 control_through_king[2];
-	int flag_generated_control[2];
+	U64 control[2]; //
+	U64 control_through_king[2]; //
 	int static_eval;
 };
 
@@ -47,45 +45,42 @@ static inline PositionState MakeState() {
 	return st;
 }
 
-
-
 struct Position {
 	U64 pieceBB[7];
 	U64 colorBB[2];
+	U8 board[64];
 	
 	Square king_squares[2];
 	Color turn;
 	
-	U8 board[64];
-
-	static const int MAX_STATES=512;
-	PositionState states[MAX_STATES];
-	PositionState* st=&states[0];
-
 	U16 halfmove_clock;
 	U16 fullmove_counter;
 
 	U8 piece_count[8*2];
 	int ply;
+
+	PositionState* st;
 };
 
 
 static inline int IsRepitition(Position *position) {
-	int occ=0;
-	for (int ply = position->turn; ply<position->ply; ply += 2) {
-		if (position->st->hash == position->states[ply].hash) {
-			occ++;
-			if (occ == 2) {
-				return 1;
-			}
-		}
-	}
+	// int occ=0;
+	// for (int ply = position->turn; ply<position->ply; ply += 2) {
+	// 	if (position->st->hash == position->states[ply].hash) {
+	// 		occ++;
+	// 		if (occ == 2) {
+	// 			return 1;
+	// 		}
+	// 	}
+	// }
 	return 0;
 }
 
 // U64 PositionGetControlBB(Position *position, Color turn);
 
-constexpr U64 Pieces(Position *position, PieceType pt, Color color);
+inline U64 Pieces(Position *position, PieceType pt, Color color) {
+	return position->pieceBB[pt] & position->colorBB[color];
+}
 
 U64 attackers_to_col(Position* position, Square target, U64 occupied, Color color);
 U64 attackers_to(Position* position, Square target, U64 occupied);
@@ -93,15 +88,12 @@ U64 attackers_to(Position* position, Square target, U64 occupied);
 //int does_piece_attack_square(Position* position, PieceType pt, U16 piece_pos, U16 target);
 constexpr int does_piece_attack_bb(Position* position, PieceType pt, U16 piece_pos, U64 target);
 
-constexpr void PositionSystemInit();
+void PositionSystemInit();
 void PositionInit(Position* pos);
-void PositionInitStartPos(Position* pos);
-void PositionLoadFen(Position* pos, const char* fen);
+void PositionLoadFen(Position* pos, const char* fen, PositionState *st);
 
-
-void GenerateKnightMoves(Position* position, Square piece_pos, Color turn, Moves* moves);
-
-template<MoveType type, Color turn>
+Moves PositionGenerateLegalMoves();
+template<MoveType type>
 Moves PositionGenerateMoves(Position* position);
 
 void PositionRemoveIllegalMoves(Position* position, Moves* moves);
@@ -116,20 +108,27 @@ void PositionUnmakeNullMove(Position* pos);
 
 void DebugOutputPosition(Position *pos);
 
-int IsMoveLegal(Position* position, U16 move);
+static inline int IsMoveLegal(Position* position, U16 move);
 
+
+static inline PieceType GetPieceType(U8 pc) {
+	return (PieceType)(pc & 7);
+}
+
+static inline Color GetPieceColor(U8 pc) {
+	return (Color)(pc >> 3);
+}
 
 static inline PieceType PositionGetPiece(Position* position, Square square) {
 	return (PieceType)(position->board[square] & 7);
 }
 
-
 static inline Color PositionGetColor(Position* position, Square square) {
-	return (Color)(position->board[square] >> 4);
+	return (Color)(position->board[square] >> 3);
 }
 
 // ok this should DEF be an array lmfao
-constexpr static inline U64 GenKingAttacksBB(U64 king_bb) {
+static inline U64 GenKingAttacksBB(U64 king_bb) {
 	if ((king_bb & FileHBB) == 0) {
 		king_bb |= (king_bb << 1);
 	} if ((king_bb & FileABB) == 0) {
@@ -145,7 +144,7 @@ void PositionMakeNullMove(Position *pos);
 void PositionUnmakeNullMove(Position *pos);
 // U64 CalculateBlockers(Position* pos, Color color);
 
-constexpr int aligned(Square sq1, Square sq2);
+// constexpr int aligned(Square sq1, Square sq2);
 
 // extern char num_squares_to_edge[64][8];
 // extern U64 BetweenBB[64][64];

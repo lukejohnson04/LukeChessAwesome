@@ -475,7 +475,7 @@ static inline int Quiescence(int alpha, int beta, int depth) {
 	int best_eval;
 	int stand_pat=-INF;
 	U16 best_move = MOVE_NONE;
-	if (search_pos.st->is_check) {
+	if (search_pos.st->checkers) {
 		best_eval = -INF;
 	} else {
 		best_eval = search_pos.st->static_eval;
@@ -583,14 +583,9 @@ static inline int Quiescence(int alpha, int beta, int depth) {
 	// 		}
 	// 	}
 	// }
-	Moves moves;
-	if (search_pos.turn == WHITE) {
-		moves = PositionGenerateMoves<MOVE_TYPE_CAPTURE,WHITE>(&search_pos);
-	} else {
-		moves = PositionGenerateMoves<MOVE_TYPE_CAPTURE,BLACK>(&search_pos);
-	}
+	Moves moves = PositionGenerateMoves<MOVE_TYPE_CAPTURE>(&search_pos);
 
-	if (search_pos.st->is_check) {
+	if (search_pos.st->checkers) {
 		if (moves.count == 0) {
 			return eval_mated_in(ply);
 		}
@@ -601,7 +596,7 @@ static inline int Quiescence(int alpha, int beta, int depth) {
 	for (int ind=0; ind<moves.count; ind++) {
 		U16 move = moves.moves[ind];
 		// if negative static eval, don't bother
-		if (search_pos.st->is_check == 0) {
+		if (search_pos.st->checkers == 0) {
 			if (stand_pat + StaticExchangeEvaluation(&search_pos, move, search_pos.turn) < alpha) {
 				continue;
 			}
@@ -687,7 +682,7 @@ static inline int Search(int alpha, int beta, int depth) {
 	}
 
 	// futility pruning
-	if (search_pos.st->is_check == 0 && zwSearch) {
+	if (search_pos.st->checkers == 0 && zwSearch) {
 		int futility_eval = best_eval;
 		if (best_eval == -INF) {
 			if (search_pos.st->static_eval == EVAL_NONE) {
@@ -706,7 +701,7 @@ static inline int Search(int alpha, int beta, int depth) {
 	}
 
 	// null pruning
-	if (gs != ENDGAME && depth >= NULL_PRUNE_DEPTH && search_pos.st->is_check == 0 && ply) {
+	if (gs != ENDGAME && depth >= NULL_PRUNE_DEPTH && search_pos.st->checkers == 0 && ply) {
 		PositionMakeNullMove(&search_pos);
 		ply++;
 		int R = 2;
@@ -725,14 +720,10 @@ static inline int Search(int alpha, int beta, int depth) {
 	}
 
 	// movegen
-	Moves moves;
-	if (search_pos.turn == WHITE) {
-		moves = PositionGenerateMoves<MOVE_TYPE_NORMAL,WHITE>(&search_pos);
-	} else {
-		moves = PositionGenerateMoves<MOVE_TYPE_NORMAL,BLACK>(&search_pos);
-	}
+	Moves moves = PositionGenerateMoves<MOVE_TYPE_NORMAL>(&search_pos);
+
 	if (moves.count == 0) {
-		if (search_pos.st->is_check) {
+		if (search_pos.st->checkers) {
 			return eval_mated_in(ply);
 		} else {
 			return 0;
@@ -759,7 +750,7 @@ static inline int Search(int alpha, int beta, int depth) {
 		if (ind == 0) {
 			score = -Search(-beta,-alpha,new_depth);
 		} else {
-			if (depth >= LMR_REDUCTION_LIMIT && ind >= LMR_FULL_DEPTH_MOVES && search_pos.st->is_check == 0) {
+			if (depth >= LMR_REDUCTION_LIMIT && ind >= LMR_FULL_DEPTH_MOVES && search_pos.st->checkers == 0) {
 				int r = 1;
 				if (!was_capture) {
 					r += (history_moves[!search_pos.turn][move_piece][to_sqr(move)] > 400);

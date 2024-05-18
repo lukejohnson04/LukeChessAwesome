@@ -10,84 +10,67 @@ static U64 perft_checkmates = 0ULL;
 static U64 perft_stalemates = 0ULL;
 
 template<Color turn>
-static U64 helper(Position* pos, int depth) {
+static U64 helper(Position* pos, int depth, const int track_specials) {
 	constexpr Color them = !turn;
 
 	U64 nodes = 0ULL;
-	Moves moves = PositionGenerateMoves<MOVE_TYPE_NORMAL,turn>(pos);
+	Moves moves;
 	// if (pos->turn == WHITE) {
 		// moves = PositionGenerateMoves<MOVE_TYPE_NORMAL,turn>(pos);
 	// } else {
 	    //	moves = PositionGenerateMoves<MOVE_TYPE_NORMAL,turn>(pos);
 	// }
-
-	// if (depth == 0) {
-	// 	if (moves.count == 0) {
-	// 		if (pos->st->is_check) {
-	// 			checkmates++;
-	// 		} else {
-	// 			stalemates++;
-	// 		}
-	// 	}
-	// 	if (pos->st->is_check) {
-	// 		checks++;
-	// 		if (pos->st->is_check == 2) {
-	// 			double_checks++;
-	// 		}
-	// 	}
-	// 	U16 special = get_special_type(pos->st->last_move);
-	// 	if (special == EN_PASSANT) {
-	// 		en_passant++;
-	// 	} if (pos->st->captured) {
-	// 		captures++;
-	// 	}
-	// 	if (special == CASTLING) {
-	// 		castles++;
-	// 	}
-	// 	if (special == PROMOTION) {
-	// 		promotions++;
-	// 	}
-	// 	return 1ULL;
-	// }
-	if (depth == 0) {
-		return 1;
-	} else if (depth == 1) {
-		return moves.count;
-		// Moves special = PositionGenerateMoves(pos, pos->turn, type);
-		// if (pos->st->is_check) {
-		// 	for (int ind=0; ind<special.count; ind++) {
-		// 		U16 move = special.moves[ind];
-		// 		if (PositionGetPiece(pos, to_sqr(move)) == ANY && get_special_type(move) != EN_PASSANT) {
-		// 			RemoveMove(&special, ind);
-		// 			ind--;
-		// 		}
-		// 	}
-		// }
-		// if (cnt != special.count) {
-		// 	DebugOutputPosition(pos);
-		// 	printf("Error! Mismatch. Normal move gen generated %d captures. Captures only generated %d captures.\n", cnt, special.count);
-		// 	printf("Normal Moves:\n");
-		// 	DebugMoves(moves);
-		// 	printf("\nSpecial Moves:\n");
-		// 	DebugMoves(special);
-		// 	exit(0);
-		// }
-		//return special.count;
-		//captures+=m_captures.count;
-		// return moves.count;
+	if (track_specials) {
+		moves = PositionGenerateLegalMoves<turn>(pos);
+		if (depth == 0) {
+			if (moves.count == 0) {
+				if (pos->st->checkers) {
+					perft_checkmates++;
+				} else {
+					perft_stalemates++;
+				}
+			}
+			if (pos->st->checkers) {
+				perft_checks++;
+				if (more_than_one(pos->st->checkers)) {
+					perft_double_checks++;
+				}
+			}
+			U16 special = get_special_type(pos->st->last_move);
+			if (special == EN_PASSANT) {
+				perft_en_passant++;
+			} if (pos->st->captured) {
+				perft_captures++;
+			}
+			if (special == CASTLING) {
+				perft_castles++;
+			}
+			if (special == PROMOTION) {
+				perft_promotions++;
+			}
+			return 1ULL;
+		}
+	} else {
+		if (depth == 0) {
+			return 1;
+		} else if (depth == 1) {
+			moves = PositionGenerateLegalMoves<turn>(pos);
+			return moves.count;
+		}
 	}
+	moves = PositionGenerateLegalMoves<turn>(pos);
 
 	for (U16 *move=&moves.moves[0]; move < &moves.moves[moves.count]; move++) {
 		// only count special params on leaf nodes
 		PositionMakeMove(pos, *move);
-		nodes += helper<them>(pos, depth - 1);
+		nodes += helper<them>(pos, depth - 1, track_specials);
 		PositionUnmakeMove(pos);
 	}
 	return nodes;
 }
 
 template<Color turn>
-U64 Perft(Position *pos, int depth, int output) {
+inline U64 Perft(Position *pos, int depth, int track_specials) {
 	perft_captures = 0ULL;
 	perft_en_passant = 0ULL;
 	perft_castles = 0ULL;
@@ -97,18 +80,18 @@ U64 Perft(Position *pos, int depth, int output) {
 	perft_checkmates = 0ULL;
 	perft_stalemates = 0ULL;
 
-	U64 total = helper<turn>(pos, depth);
+	U64 total = helper<turn>(pos, depth, track_specials);
 
-	if (output) {
-		printf("Captures:			%lld\n", perft_captures);
-		printf("Castles:			%lld\n", perft_castles);
-		printf("Promotions:			%lld\n", perft_promotions);
-		printf("En passant:			%lld\n", perft_en_passant);
-		printf("Checks:				%lld\n", perft_checks);
-		printf("Double checks:			%lld\n", perft_double_checks);
-		printf("Checkmates:			%lld\n", perft_checkmates);
-		printf("Stalemates:			%lld\n", perft_stalemates);
-		printf("Total:					%lld\n\n", total);
+	if (track_specials) {
+		printf("Captures:			%lu\n", perft_captures);
+		printf("Castles:			%lu\n", perft_castles);
+		printf("Promotions:			%lu\n", perft_promotions);
+		printf("En passant:			%lu\n", perft_en_passant);
+		printf("Checks:				%lu\n", perft_checks);
+		printf("Double checks:			%lu\n", perft_double_checks);
+		printf("Checkmates:			%lu\n", perft_checkmates);
+		printf("Stalemates:			%lu\n", perft_stalemates);
+		printf("Total:					%lu\n\n", total);
 	}
 	return total;
 }

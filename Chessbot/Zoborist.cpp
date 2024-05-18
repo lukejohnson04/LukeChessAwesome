@@ -4,11 +4,11 @@
 
 // reminder: need to subtract 1 when indexing because we don't
 // need random hashing for ANY piece type
-U64 random_pieces[12][64];
+U64 new_piece_db[16][64];
+U64 random_pieces[16][64];
 U64 random_castling[16];
 U64 random_black_to_move;
 U64 random_en_passant_square[8];
-
 
 
 typedef struct ranctx { U64 a; U64 b; U64 c; U64 d; } ranctx;
@@ -40,6 +40,7 @@ static U64 rand_val() {
 	//return ranval(&rand_state);
 }
 
+static inline U64 ZHashGetRandEnPassant(int file);
 
 void ZHashInit() {
 
@@ -48,7 +49,9 @@ void ZHashInit() {
 	for (PieceType pt = PAWN; pt <= KING; pt++) {
 		for (U8 color = WHITE; color <= BLACK; color++) {
 			for (Square sqr = a8; sqr <= h1; sqr++) {
-				random_pieces[(pt - 1) + (color*6)][sqr] = rand_val();
+				U64 val = rand_val();
+				new_piece_db[pt | (color << 3)][sqr] = val;
+				random_pieces[pt + (color*8)][sqr] = val;
 			}
 		}
 	}
@@ -62,7 +65,7 @@ void ZHashInit() {
 }
 
 
-constexpr U64 ZHash(Position* pos) {
+static inline U64 ZHash(Position* pos) {
 	U64 hash = 0ULL;
 	// xor all pieces
 	for (U8 color = WHITE; color <= BLACK; color++) {
@@ -70,7 +73,7 @@ constexpr U64 ZHash(Position* pos) {
 			U64 pieces = pos->pieceBB[pt] & pos->colorBB[color];
 			while (pieces) {
 				int sqr = pop_lsb(pieces);
-				hash ^= random_pieces[(pt - 1) + (color*6)][sqr];
+				hash ^= random_pieces[pt + (color*8)][sqr];
 			}
 		}
 	}
@@ -89,24 +92,37 @@ constexpr U64 ZHash(Position* pos) {
 	return hash;
 }
 
-constexpr U64 ZHashGetRand(PieceType pt, Color color, Square sqr) {
-	if (pt == ANY) {
-		printf("CRITICAL ERROR!!!!!");
-		printf(" Piece %d of %d to %d is an illegal move!\n", pt, color, sqr);
-		return 0ULL;
-	}
-	return random_pieces[(pt - 1) + (color * 6)][sqr];
+// TODO:
+// make it so you can get the hash value with just the raw piece stored in the board
+// and without extracting piece type OR color
+static inline U64 ZHashGetRand(U8 piece, Square sqr) {
+	// if (pt == ANY) {
+	// 	printf("CRITICAL ERROR!!!!!");
+	// 	printf(" Piece %d of %d to %d is an illegal move!\n", pt, color, sqr);
+	// 	return 0ULL;
+	// }
+	return new_piece_db[piece][sqr];
 }
 
-constexpr U64 ZHashGetRandCastle(int castle_type) {
+
+static inline U64 ZHashGetRand(PieceType pt, Color color, Square sqr) {
+	// if (pt == ANY) {
+	// 	printf("CRITICAL ERROR!!!!!");
+	// 	printf(" Piece %d of %d to %d is an illegal move!\n", pt, color, sqr);
+	// 	return 0ULL;
+	// }
+	return random_pieces[pt + color * 8][sqr];
+}
+
+static inline U64 ZHashGetRandCastle(int castle_type) {
 	return random_castling[castle_type];
 }
 
 
-constexpr U64 ZHashGetRandEnPassant(int file) {
+static inline U64 ZHashGetRandEnPassant(int file) {
 	return random_en_passant_square[file];
 }
 
-constexpr U64 ZHashGetRandTurn() {
+static inline U64 ZHashGetRandTurn() {
 	return random_black_to_move;
 }

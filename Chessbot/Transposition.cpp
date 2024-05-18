@@ -1,6 +1,10 @@
 #include "Transposition.h"
 
+#ifdef RELEASE
 #define TT_SIZE 80000000 // ((1ULL << TRANS_BITS))
+#else
+#define TT_SIZE 1000000 // ((1ULL << TRANS_BITS))
+#endif
 
 
 static int store_collisions=0;
@@ -13,7 +17,7 @@ static int pawn_retrievals=0;
 static int pawn_hash_collisions=0;
 static int pawn_hits=0;
 
-TT_Entry tt[TT_SIZE];
+TT_Entry *tt;
 TTP_Entry *ttp;
 
 
@@ -34,21 +38,19 @@ void TT_DebugOutput() {
 	printf("TT has %d entries\n", hash_entries);
 }
 
-
-
 void TranspositionTableInit() {
     U64 tt_size = TT_SIZE * sizeof(TT_Entry);
-   	//tt = malloc(TT_SIZE * sizeof(TT_Entry));
+   	tt = (TT_Entry*)malloc(TT_SIZE * sizeof(TT_Entry));
     memset(tt, 0, tt_size);
-    printf("Transposition table size: %lld Mb\n", tt_size/1000000);
-    printf("Entries in table: %lld\n", (S64)TT_SIZE);
+    printf("Transposition table size: %lu Mb\n", tt_size/1000000);
+    printf("Entries in table: %ld\n", (S64)TT_SIZE);
     printf("Sizeof TT_Entry: %llu\n", (long long unsigned int)sizeof(TT_Entry));
 
     ttp = (TTP_Entry*)malloc((TTP_SIZE) * sizeof(TTP_Entry));
     memset(ttp, 0, TTP_SIZE*sizeof(TTP_Entry));
     U64 ttp_size = TTP_SIZE;
     ttp_size *= (U64)sizeof(TTP_Entry);
-    printf("Pawn hash table size: %lld Mb\n", ttp_size/1000000);
+    printf("Pawn hash table size: %lu Mb\n", ttp_size/1000000);
     printf("Entries in pawn hash table: %lld\n", TTP_SIZE);
     printf("Sizeof TTP_Entry: %llu\n", (long long unsigned int)sizeof(TTP_Entry));
 

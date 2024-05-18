@@ -336,7 +336,7 @@ inline int FlatEvaluate(Position *pos) {
 		pawn_control[WHITE] = (forward_w & not_a_file) >> 1 |  (forward_w & not_h_file) << 1;
 		pawn_control[BLACK] = (forward_b & not_a_file) >> 1 |  (forward_b & not_h_file) << 1;
 	}
-	const U64 control[2] = {PositionGetControlBB<WHITE>(pos), PositionGetControlBB<BLACK>(pos)};
+	const U64 *control = pos->st->control;
 	const int minor_piece_unprotected_penalty = 5;
 
 
@@ -395,8 +395,8 @@ inline int FlatEvaluate(Position *pos) {
 			Square sqr = pop_lsb(pieces);
 			Color color = PositionGetColor(pos, sqr);
 
-			piece_attackers[color] += in_attack_range[pos->king_squares[!color]][sqr];
-			piece_defenders[color] += in_attack_range[pos->king_squares[color]][sqr];
+			piece_attackers[color] += in_attack_range[pos->st->king_squares[!color]][sqr];
+			piece_defenders[color] += in_attack_range[pos->st->king_squares[color]][sqr];
   
 			// can this be fully precomputed somehow?
 			const U64 protectors=PawnControlBB[color][sqr] & pawns[color];
@@ -529,21 +529,21 @@ inline int FlatEvaluate(Position *pos) {
 
 		for (int color=WHITE; color<=BLACK; color++) {
 			// king on semi open or open file, or semi open or open file next to king
-			if (square_bb(pos->king_squares[color]) & open_files) {
+			if (square_bb(pos->st->king_squares[color]) & open_files) {
 				safety_penalty[color] += king_open_penalty;
-			} else if (square_bb(pos->king_squares[color]) & semi_open_files) {
+			} else if (square_bb(pos->st->king_squares[color]) & semi_open_files) {
 				safety_penalty[color] += king_semiopen_penalty;
 			}
 			// squares next to king
-			if (pos->king_squares[color]%8 != 0) {
-				Square left_sqr = pos->king_squares[color]-1;
+			if (pos->st->king_squares[color]%8 != 0) {
+				Square left_sqr = pos->st->king_squares[color]-1;
 				if (get_bit(open_files, left_sqr)) {
 					safety_penalty[color] += king_open_near_penalty;
 				} else if (get_bit(semi_open_files, left_sqr)) {
 					safety_penalty[color] += king_semiopen_near_penalty;
 				}
-			} if (pos->king_squares[color]%8 != 7) {
-				Square right_sqr = pos->king_squares[color]+1;
+			} if (pos->st->king_squares[color]%8 != 7) {
+				Square right_sqr = pos->st->king_squares[color]+1;
 				if (get_bit(open_files, right_sqr)) {
 					safety_penalty[color] += king_open_near_penalty;
 				} else if (get_bit(semi_open_files, right_sqr)) {
@@ -553,8 +553,8 @@ inline int FlatEvaluate(Position *pos) {
 		}
 	 	// // pawn shield
 		const int pawn_shield_penalty = 32;
-		U64 king_bb_w = square_bb(pos->king_squares[WHITE]);
-		U64 king_bb_b = square_bb(pos->king_squares[BLACK]);
+		U64 king_bb_w = square_bb(pos->st->king_squares[WHITE]);
+		U64 king_bb_b = square_bb(pos->st->king_squares[BLACK]);
 		if (castle_regions[0] & king_bb_b) {
 			// kingside pawns in front of black
 			material[BLACK] -= (3 - pop_count(pawns[BLACK] & pawn_shield_squares[0])) * pawn_shield_penalty;
@@ -575,13 +575,13 @@ inline int FlatEvaluate(Position *pos) {
 	if (gamestate == ENDGAME) {
 		// active king in endgame
 		const int active_king_endgame_bonus = 7;
-		material[WHITE] += centralized_knight_map[pos->king_squares[WHITE]] * active_king_endgame_bonus;
-		material[BLACK] += centralized_knight_map[pos->king_squares[BLACK]] * active_king_endgame_bonus;
+		material[WHITE] += centralized_knight_map[pos->st->king_squares[WHITE]] * active_king_endgame_bonus;
+		material[BLACK] += centralized_knight_map[pos->st->king_squares[BLACK]] * active_king_endgame_bonus;
 		// king attacking pawns
 		// ought to refactor this to just general "is piece protected?" bonus
 		const int king_attacking_pawns_bonus = 16;
-		const U64 king_attacks_white = piece_attacks[KING][pos->king_squares[WHITE]];
-		const U64 king_attacks_black = piece_attacks[KING][pos->king_squares[BLACK]];
+		const U64 king_attacks_white = piece_attacks[KING][pos->st->king_squares[WHITE]];
+		const U64 king_attacks_black = piece_attacks[KING][pos->st->king_squares[BLACK]];
 		material[WHITE] += pop_count(king_attacks_white & pawns[BLACK]) * king_attacking_pawns_bonus;
 		material[BLACK] += pop_count(king_attacks_black & pawns[WHITE]) * king_attacking_pawns_bonus;
 		// king defending pawns

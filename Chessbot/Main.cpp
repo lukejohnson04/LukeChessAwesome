@@ -4,9 +4,8 @@
 #include "Bitboard.h"
 #include "Zoborist.cpp"
 #include "Transposition.cpp"
-#include "Magic.h"
-#include "Position.cpp"
 #include "Magic.cpp"
+#include "Position.cpp"
 #include "Evaluate.cpp"
 #include "c_array.h"
 #include "FindBestMove.cpp"
@@ -139,15 +138,17 @@ void hash_test_move_sequence(Position *position, Moves moves) {
 
 
 void debug(Position *position) {
-	PositionMakeMove(position,CreateMove(d2,d4));
-	PositionMakeMove(position,CreateMove(c7,c5));
-	PositionMakeMove(position,CreateMove(d4,c5));
 	DebugOutputPosition(position);
-	PositionUnmakeMove(position);
-	DebugOutputPosition(position);
-	PositionUnmakeMove(position);
-	PositionUnmakeMove(position);
-	DebugOutputPosition(position);
+	DebugOutputBB(position->st->control_through_king[WHITE]);
+	DebugOutputBB(position->st->control_through_king[BLACK]);
+	DebugOutputBB(position->st->blockers_for_king[WHITE]);
+	Moves moves;
+	if (position->turn == WHITE) {
+		moves = PositionGenerateLegalMoves<WHITE>(position);
+	} else {
+		moves = PositionGenerateLegalMoves<BLACK>(position);
+	}
+	DebugMoves(moves);
 }
 
 
@@ -174,13 +175,13 @@ int main() {
 	ZHashInit();
 	PositionSystemInit();
 	TranspositionTableInit();
+
 	EvalSystemInit();
 	SearchSystemInit();
 
-	Position debug_position;
-
-	PositionLoadFen(GetSearchPosition(), startpos_fen);
-	PositionLoadFen(&debug_position, startpos_fen);
+	PositionState states[256] = {{}};
+	
+	PositionLoadFen(GetSearchPosition(), startpos_fen, states);
 	
 	while (true) {
 		if (fgets(input, sizeof(input), stdin) == NULL) {
@@ -204,10 +205,10 @@ int main() {
 			it += 9;
 			if (strncmp(it, "startpos", 8) == 0) {
 				it += 9;
-				PositionLoadFen(GetSearchPosition(), startpos_fen);
+				PositionLoadFen(GetSearchPosition(), startpos_fen, states);
 			} else if (strncmp(it, "fen", 3) == 0) {
 				it += 4;
-				PositionLoadFen(GetSearchPosition(), it);
+				PositionLoadFen(GetSearchPosition(), it, states);
 				while (*it != 'm' && *it != '\n' && *it != '\0') {
 					it++;
 				} 
@@ -261,21 +262,19 @@ int main() {
 			it += 6;
 			if (strncmp(it, "startpos", 8) == 0) {
 				it += 9;
-				PositionLoadFen(&debug_position, startpos_fen);
+				PositionLoadFen(GetSearchPosition(), startpos_fen, states);
 			} else if (strncmp(it, "fen", 3) == 0) {
 				it += 4;
-				PositionLoadFen(&debug_position, it);
+				PositionLoadFen(GetSearchPosition(), it, states);
 				while (*it != 'm' && *it != '\n' && *it != '\0') {
 					it++;
 				} 
 			}
 			if (strncmp(it, "moves", 5) == 0) {
 				it += 6;
-				ReadMoves(&debug_position, it);
+				ReadMoves(GetSearchPosition(), it);
 			}
-			debug(&debug_position);
-			Moves moves;
-			moves.count=0; 
+			debug(GetSearchPosition());
 			//DebugOutputBB(debug_position.st->blockers_for_king[debug_position.turn]);
 			//Moves moves = PositionGenerateMoves(&debug_position,debug_position.turn,MOVE_TYPE_NORMAL);
 			//DebugMoves(moves);
@@ -297,10 +296,10 @@ int main() {
 			it += 5;
 			if (strncmp(it, "startpos", 8) == 0) {
 				it += 9;
-				PositionLoadFen(&debug_position, startpos_fen);
+				PositionLoadFen(GetSearchPosition(), startpos_fen, states);
 			} else if (strncmp(it, "fen", 3) == 0) {
 				it += 4;
-				PositionLoadFen(&debug_position, it);
+				PositionLoadFen(GetSearchPosition(), it, states);
 				while (*it != 'm' && *it != '\n' && *it != '\0') {
 					it++;
 				} 
@@ -309,9 +308,9 @@ int main() {
 			}
 			if (strncmp(it, "moves", 5) == 0) {
 				it += 6;
-				ReadMoves(&debug_position, it);
+				ReadMoves(GetSearchPosition(), it);
 			}
-			static_evaluate(&debug_position);
+			static_evaluate(GetSearchPosition());
 		}
 		else if (strncmp(it, "perft", word.len) == 0) {
 			int depth = 0;
@@ -325,7 +324,16 @@ int main() {
 			int fen_num = 0;
 			if (it[ind] == ' ' && isdigit(it[ind+1])) {
 				fen_num = it[ind+1] - '0';
-				it+=2;
+				ind += 2;
+			}
+			int split=0;
+			int divide=0;
+			// split
+			if (it[ind] == ' ' && it[ind+1] == 's') {
+				split = 1;
+				ind+=2;
+			} if (it[ind] == ' ' && it[ind+1] == 'd') {
+				divide = 1;
 			}
 			if (fen_num >= 6) {
 				printf("There aren't that many perft fen positions!\n");
@@ -345,28 +353,17 @@ int main() {
 #ifdef _DEBUG
 #endif
 			if (fen_num) {
-			 	PositionLoadFen(GetSearchPosition(), fens[fen_num]);
+			 	PositionLoadFen(GetSearchPosition(), fens[fen_num], states);
 			}
-			// PositionMakeMove(&position, CreateMove(e2, e4));
-			// PositionMakeMove(&position, CreateMove(a7, a6));
-			// PositionMakeMove(&position, CreateMove(f1, b5));
-			// PositionMakeMove(&position, CreateMove(b4, b1));
-			// PositionMakeMove(&position, CreateMove(f4, f3));
-			// PositionMakeMove(&position, CreateMove(a5, b4));
-			// PositionMakeMove(&position, CreateMove(c4,c5));
-			// PositionMakeMove(&position, CreateMove(b2,b1) | PROMOTION | PROMOTE_QUEEN);
-			// PositionMakeMove(&position, CreateMove(d1,c2));
-			// PositionMakeMove(&position, CreateMove(a3,e3));
 			
-			int divide = 1;
+			U64 total = 0ULL;
 			if (divide) {
-				U64 total = 0ULL;
 				// PositionMakeMove(&position, CreateMove(e2,e4));
 				Moves moves;
 				if (search_pos.turn == WHITE) {
-					moves = PositionGenerateMoves<MOVE_TYPE_NORMAL,WHITE>(GetSearchPosition());
+					moves = PositionGenerateLegalMoves<WHITE>(GetSearchPosition());
 				} else {
-					moves = PositionGenerateMoves<MOVE_TYPE_NORMAL,BLACK>(GetSearchPosition());
+					moves = PositionGenerateLegalMoves<BLACK>(GetSearchPosition());
 				}
 
 				//PositionRemoveIllegalMoves(&position, &moves);
@@ -376,21 +373,22 @@ int main() {
 					
 					U64 cnt;
 					if (search_pos.turn == WHITE) {
-						cnt = Perft<WHITE>(GetSearchPosition(), depth - 1, 0);
+						cnt = Perft<WHITE>(GetSearchPosition(), depth - 1, false);
 					} else {
-						cnt = Perft<BLACK>(GetSearchPosition(), depth - 1, 0);
+						cnt = Perft<BLACK>(GetSearchPosition(), depth - 1, false);
 					}
 					PositionUnmakeMove(GetSearchPosition());
 					total += cnt;
-					printf("%c%d%c%d: %lld\n", file_char(from_sqr(move)), -(from_sqr(move)/8)+8, file_char(to_sqr(move)), -(to_sqr(move) / 8) + 8, cnt);
+					printf("%c%d%c%d: %lu\n", file_char(from_sqr(move)), -(from_sqr(move)/8)+8, file_char(to_sqr(move)), -(to_sqr(move) / 8) + 8, cnt);
 				}
-				printf("\nNodes searched: %lld\n", total);
+				printf("\nNodes searched: %lu\n", total);
 			} else {
 				if (search_pos.turn == WHITE) {
-					Perft<WHITE>(GetSearchPosition(), depth, 1);
+					total = Perft<WHITE>(GetSearchPosition(), depth, split);
 				} else {
-					Perft<BLACK>(GetSearchPosition(), depth, 1);
+					total = Perft<BLACK>(GetSearchPosition(), depth, split);
 				}
+				printf("%lu\n", total);
 			}
 		}
 	}

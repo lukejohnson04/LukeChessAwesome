@@ -26,7 +26,6 @@ typedef U8 NodeType;
 #define SQUARES 64
 
 #define PIECE_NONE 0
-#define SQUARE_NONE 65
 
 #define PIECE_COUNT 7
 #define COLOR_CT 2
@@ -78,6 +77,7 @@ typedef U8 NodeType;
 typedef U8 PieceType;
 typedef U8 MoveType;
 typedef U8 Color;
+typedef U16 Move;
 
 typedef int Square;
 
@@ -107,7 +107,8 @@ enum {
 	a3, b3, c3, d3, e3, f3, g3, h3,
 	a2, b2, c2, d2, e2, f2, g2, h2,
 	a1, b1, c1, d1, e1, f1, g1, h1,
-	SQUARE_COUNT=64
+	SQUARE_NONE = 65,
+	SQUARE_COUNT = 64
 };
 
 enum Direction : int {
@@ -127,33 +128,40 @@ enum Direction : int {
 // Flip color - ugly, i know
 // constexpr Color operator~(Color c) { return Color(c ^ BLACK); }
 
-static inline U16 CreateMove(Square from, Square to) {
-	return U16((to << 6) | from);
+constexpr static inline U16 CreateMove(Square from, Square to) {
+	return U16((to << 6) + from);
 }
 
-static inline Square to_sqr(U16 move) {
+constexpr static inline Square to_sqr(U16 move) {
 	return Square((move >> 6) & 0x3F);
 }
 
-static inline Square from_sqr(U16 move) {
+constexpr static inline Square from_sqr(U16 move) {
 	return Square(move & 0x3F);
 }
 
-static inline U16 get_promotion_type(U16 move) {
+constexpr static inline U16 get_promotion_type(U16 move) {
 	return move & 0x3000;
 }
 
-static inline constexpr U16 get_special_type(U16 move) {
+constexpr static inline U16 get_special_type(U16 move) {
 	return move & 0xC000;
 }
 
 void output_move_str(U16 move);
 
 
-typedef struct {
-	U16 moves[218];
+#define MAX_MOVES 256
+
+struct MoveList {
+	Move moves[MAX_MOVES], *last;
 	int count;
-} Moves;
+};
+
+struct Moves {
+	U16 moves[216];
+	int count;
+};
 
 enum {
 	MOVE_TYPE_CAPTURE,
