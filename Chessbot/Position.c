@@ -59,7 +59,7 @@ void print_bitboard(U64 bitboard)
 				printf("  %d ", 8 - rank);
 
 			// print bit state (either 1 or 0)
-			printf(" %d", get_bit(bitboard, square) ? 1 : 0);Moves PositionGenerateCaptures(Position *position, Color turn);
+			printf(" %d", get_bit(bitboard, square) ? 1 : 0);
 
 		}
 
@@ -920,7 +920,7 @@ static inline void PositionGenerateKingMoves(Position *position, Moves *moves, C
 
 
 // TODO: different protocol for generating moves based on whether you're in check or not
-inline Moves PositionGenerateMoves(Position* position, Color turn, MoveType type) {
+Moves PositionGenerateMoves(Position* position, Color turn, MoveType type) {
 	if (position->st->is_check) {
 		return PositionGenerateEvasions(position, turn);
 	}

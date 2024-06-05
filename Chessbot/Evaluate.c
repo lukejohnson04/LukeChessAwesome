@@ -23,18 +23,18 @@ static int opening_pawn_map[2][64] = {
 		1,2,2,2,2,2,2,1,
 		1,2,2,2,2,2,2,1,
 		1,2,4,8,8,4,2,1,
-		1,2,4,7,7,4,2,1,
+		1,2,4,8,8,4,2,1,
 		3,3,3,4,4,3,3,3,
-		9,9,9,9,9,9,9,9,
+		8,8,8,8,8,8,8,8,
 		9,9,9,9,9,9,9,9
 	}, 	{
 		0,0,0,0,0,0,0,0,
 		1,2,2,2,2,2,2,1,
 		1,2,2,2,2,2,2,1,
 		1,2,4,8,8,4,2,1,
-		1,2,4,7,7,4,2,1,
+		1,2,4,8,8,4,2,1,
 		3,3,3,4,4,3,3,3,
-		9,9,9,9,9,9,9,9,
+		8,8,8,8,8,8,8,8,
 		9,9,9,9,9,9,9,9
 	}
 };
@@ -68,6 +68,17 @@ static U64 pawn_spans[64][2];
 U64 passed_pawn_squares[2][64];
 
 static U8 bishop_control_map[64];
+
+static int bishop_long_diag_bonus[64] = {
+	0,0,0,0,0,0,0,0,
+	0,2,0,0,0,0,2,0,
+	0,0,2,0,0,2,0,0,
+	0,0,0,2,2,0,0,0,
+	0,0,0,2,2,0,0,0,
+	0,0,2,0,0,2,0,0,
+	0,2,0,0,0,0,2,0,
+	0,0,0,0,0,0,0,0
+};
 
 static const U8 centralized_knight_map[] = {
 	0,2,2,2,2,2,2,0,
@@ -124,11 +135,11 @@ static U64 castle_regions[4];
 //static U8 moves_for_knight_to_reach[64][64];
 
 
-static U8 chebyshev_dist[64][64];
-static U8 in_attack_range[64][64];
+static int chebyshev_dist[64][64];
+static int in_attack_range[64][64];
 
 
-inline int get_piece_value(PieceType pt) {
+int get_piece_value(PieceType pt) {
 	return piece_values[pt];
 }
 
@@ -175,7 +186,7 @@ static inline U64 backwards_pawns_black(U64 pawns_b, U64 pawns_w) {
 
 void EvalSystemInit() {
 	const int opening_pawn_bonus = 4;
-	const int endgame_pawn_bonus = 8;
+	const int endgame_pawn_bonus = 7;
 
 	for (int sqr=0; sqr<64; sqr++) {
 		flip[BLACK][sqr] = sqr;
@@ -183,8 +194,8 @@ void EvalSystemInit() {
 
 	for (int sqr=a8; sqr<=h1; sqr++) {
 		for (int sqr2=a8; sqr2<=h1; sqr2++) {
-			chebyshev_dist[sqr][sqr2] = get_chebyshev_dist(sqr, sqr2);
-			in_attack_range[sqr][sqr2] = is_near(sqr, sqr2);
+			chebyshev_dist[sqr][sqr2] = get_chebyshev_dist((U16)sqr, (U16)sqr2);
+			in_attack_range[sqr][sqr2] = is_near((U16)sqr, (U16)sqr2);
 		}
 		opening_pawn_map[BLACK][sqr] = (opening_pawn_map[BLACK][sqr]-2) * opening_pawn_bonus;
 		endgame_pawn_map[BLACK][sqr] = endgame_pawn_map[BLACK][sqr] * endgame_pawn_bonus;
@@ -200,7 +211,7 @@ void EvalSystemInit() {
 			passed_pawn_squares[WHITE][sqr] |= pawn_spans[sqr][WHITE] << 1;
 			passed_pawn_squares[BLACK][sqr] |= pawn_spans[sqr][BLACK] << 1;
 		}
-		bishop_control_map[sqr] = pop_count(piece_attacks[BISHOP][sqr]);
+		bishop_control_map[sqr] = (U8)pop_count(piece_attacks[BISHOP][sqr]);
 	}
 	for (int sqr=a8; sqr<=h1; sqr++) {
 		opening_pawn_map[WHITE][sqr] = opening_pawn_map[BLACK][flip[WHITE][sqr]];
@@ -305,8 +316,6 @@ static const int passed_bonus[3] = {
 	75		// Endgame
 };
 
-
-
 inline int FlatEvaluate(Position *pos) {
 	int piece_attackers[2] = {0};
 	int piece_defenders[2] = {0};
@@ -350,7 +359,6 @@ inline int FlatEvaluate(Position *pos) {
 	const U64 control[2] = {PositionGetControlBB(pos, WHITE), PositionGetControlBB(pos, BLACK)};
 	const int minor_piece_unprotected_penalty = 5;
 
-
 	// check if pawn hash table entry exists
 	TTP_Entry *ttp = TTP_GetEntry(pos->st->hash_pawns);
 	if (ttp) {
@@ -358,13 +366,13 @@ inline int FlatEvaluate(Position *pos) {
 	} else {
 		int pawn_eval[2]={0};
 		// backwards pawns
-		const int backwards_penalty = 8;
+		const int backwards_penalty = 6;
 		const U64 wBackwards = backwards_pawns_white(pawns[WHITE], pawns[BLACK]);
 		const U64 bBackwards = backwards_pawns_black(pawns[BLACK], pawns[WHITE]);
 		pawn_eval[WHITE] -= pop_count(wBackwards) * backwards_penalty;
 		pawn_eval[BLACK] -= pop_count(bBackwards) * backwards_penalty;
 
-		const int doubled_penalty=11;
+		const int doubled_penalty=10;
 		const int protected_bonus_pawn = 4;
 		// now evaluate them individually
 		U64 pawn_iter = pos->pieceBB[PAWN];
@@ -372,7 +380,6 @@ inline int FlatEvaluate(Position *pos) {
 			U16 sqr = pop_lsb(&pawn_iter);
 			Color color = PositionGetColor(pos, sqr);
 
-			// greater bonus the fewer pieces there are on the board
 			pawn_eval[color] += opening_pawn_map[color][sqr];
 			// doubled pawns
 			const U64 similar_pawns = pawn_spans[sqr][color] & pawns[color];
@@ -380,7 +387,7 @@ inline int FlatEvaluate(Position *pos) {
 			// pawn chain
 			const U64 protectors=PawnControlBB[color][sqr] & pawns[color];
 			pawn_eval[color] += pop_count(protectors) * protected_bonus_pawn;
-			pawn_eval[color] += 95;
+			pawn_eval[color] += 100;
 		}
 		// store in tt
 		TTP_SetEntry(pos->st->hash_pawns, pawn_eval[WHITE]-pawn_eval[BLACK]);
@@ -421,7 +428,7 @@ inline int FlatEvaluate(Position *pos) {
 				const int protected_bonus_knight = 8;
 				piece_eval += pop_count(protectors) * protected_bonus_knight;
 				// // // bonus for pieces it attacks
-				const int attack_bonus = 6;
+				const int attack_bonus = 3;
 				attacks = piece_attacks[KNIGHT][sqr];
 				piece_eval += pop_count(attacks & pos->colorBB[!color]) * attack_bonus;
 				// penalty for unprotected
@@ -434,15 +441,16 @@ inline int FlatEvaluate(Position *pos) {
 				// make this faster
 				// {
 				attacks = attacks_bb(BISHOP, sqr, pos->pieceBB[ANY]);
-				piece_eval += (pop_count(attacks) - 4) * 5;
+				piece_eval += (pop_count(attacks) - 4) * 4;
 				// }
 				// bonus for pieces it xrays
-				piece_eval += pop_count(pseudo & pos->colorBB[!color]) * 3;
+				piece_eval += pop_count(pseudo & pos->colorBB[!color]) * 1;
 				// bonus if protected by pawn
 				// make this faster
 				// {
-				const int protected_bonus_bishop = 7;
+				const int protected_bonus_bishop = 6;
 				piece_eval += pop_count(protectors) * protected_bonus_bishop;
+				piece_eval += bishop_long_diag_bonus[sqr]*3;
 				// }
 				// penalty for unprotected
 				break;
@@ -460,13 +468,13 @@ inline int FlatEvaluate(Position *pos) {
 				}
 				// bonus for pieces it x rays
 				pseudo = piece_attacks[ROOK][sqr];
-				piece_eval += pop_count(pseudo & pos->colorBB[!color]) * 7;
+				piece_eval += pop_count(pseudo & pos->colorBB[!color]) * 6;
 				// bonus for pieces it attacks
 				attacks = attacks_bb(ROOK, sqr, pos->pieceBB[ANY]);
-				const int rook_attack_bonus = 10;
+				const int rook_attack_bonus = 8;
 				piece_eval += pop_count(attacks & pos->colorBB[!color]) * rook_attack_bonus;
 				// rook on 7th
-				const int rook_on_7th_bonus = 23;
+				const int rook_on_7th_bonus = 17;
 				if (square_bb(sqr) & (color == WHITE ? Rank7BB : Rank2BB)) {
 					piece_eval += rook_on_7th_bonus;
 				}
@@ -481,7 +489,7 @@ inline int FlatEvaluate(Position *pos) {
 	}
 
 	// knight outposts
-	const int outpost_bonus = 11;
+	const int outpost_bonus = 9;
 	U64 outposts[2];
 	outposts[WHITE] = (pawn_control[WHITE] & black_half) & ~pawn_control[BLACK];
 	outposts[BLACK] = (pawn_control[BLACK] & white_half) & ~pawn_control[WHITE];

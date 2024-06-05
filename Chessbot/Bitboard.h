@@ -6,6 +6,7 @@
 #include <intrin.h>
 #endif
 
+
 #define FileABB ((U64)0x0101010101010101ULL)
 #define FileBBB (FileABB << 1)
 #define FileCBB (FileABB << 2)
@@ -66,8 +67,8 @@ enum {
 #define more_than_one(bb) (bb & (bb - 1))
 
 
-static inline int pop_count(U64 bb) {
-	return __builtin_popcountll(bb);
+static inline U16 pop_count(U64 bb) {
+	return (U16)_mm_popcnt_u64(bb);
 }
 
 static inline U16 lsb(U64 bb) {
@@ -76,7 +77,7 @@ static inline U16 lsb(U64 bb) {
 #elif defined(_MSC_VER)
 	long unsigned idx = 0;
 	_BitScanForward64(&idx, bb);
-	return idx;
+	return (U16)idx;
 #endif
 }
 

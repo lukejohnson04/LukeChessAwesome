@@ -16,6 +16,7 @@
 #include "Zoborist.h"
 #include "Transposition.h"
 
+
 #define BYTE_TO_BINARY_PATTERN "%c%c%c%c%c%c%c%c"
 #define BYTE_TO_BINARY(byte)  \
   ((byte) & 0x80 ? '1' : '0'), \
@@ -274,6 +275,23 @@ int main() {
 			U16 move = CreateMove(from, to);
 			int see = StaticExchangeEvaluation(GetSearchPosition(), move, GetSearchPosition()->turn);
 			printf("Static exchange evaluation: %d\n", see);
+		} else if (strncmp(it, "evaltest", 8) == 0) {
+			it += 9;
+			char filename[] = "eval_position_dataset.txt";
+			FILE *fp = fopen(filename,"r");
+			if (fp == NULL) {
+				printf("Error: could not open file %s", filename);
+			}
+			
+			char buffer[256];
+			while (fgets(buffer,256,fp)) {
+				PositionLoadFen(&debug_position,buffer);
+				IterativeDeepSearch(1000,1000);
+				fgets(buffer,256,fp);
+				int stockfish_eval = atoi(buffer);
+				printf("Stockfish eval: %d\n", stockfish_eval);
+			}
+			fclose(fp);
 		} else if (strncmp(it, "debug", 5) == 0) {
 			it += 6;
 			if (strncmp(it, "startpos", 8) == 0) {

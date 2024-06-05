@@ -17,7 +17,7 @@ static int pawn_retrievals=0;
 static int pawn_hash_collisions=0;
 static int pawn_hits=0;
 
-TT_Entry tt[TT_SIZE];
+TT_Entry *tt;
 TTP_Entry *ttp;
 
 
@@ -42,10 +42,11 @@ void TT_DebugOutput() {
 
 void TranspositionTableInit() {
     U64 tt_size = TT_SIZE * sizeof(TT_Entry);
+	tt = (TT_Entry*)malloc(tt_size);
    	//tt = malloc(TT_SIZE * sizeof(TT_Entry));
     memset(tt, 0, tt_size);
     printf("Transposition table size: %lld Mb\n", tt_size/1000000);
-    printf("Entries in table: %lld\n", TT_SIZE);
+    printf("Entries in table: %d\n", TT_SIZE);
     printf("Sizeof TT_Entry: %llu\n", (long long unsigned int)sizeof(TT_Entry));
 
     ttp = malloc((TTP_SIZE) * sizeof(TTP_Entry));
@@ -62,7 +63,6 @@ void TranspositionTableInit() {
 }
 
 void TranspositionTableTerminate() {
-    //free(tt);
     free(ttp);
 }
 
@@ -112,7 +112,6 @@ void TT_SetEntry(TT_Entry tte) {
 
 	return;
 save:
-	//printf()
 	if (TT_IsPvNode(entry)) {
 		printf("FUCKFUCKFUCKFUCK\n");
 	}
@@ -142,7 +141,8 @@ TT_Entry *TT_GetEntry(U64 hash) {
 			retrievals++;
 			return prev;
 		} if (prev->key == 0){
-			collision = 0;
+			return NULL;
+			//collision = 0;
 		}
 		prev++;
 	}

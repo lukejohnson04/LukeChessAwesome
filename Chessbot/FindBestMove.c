@@ -11,10 +11,10 @@
 #include <assert.h>
 
 #define FINISHED_EVALUATING_DEPTH 254
-#define NULL_PRUNE_DEPTH 3
+#define NULL_PRUNE_DEPTH 4
 
-#define LMR_REDUCTION_LIMIT 3
-#define LMR_FULL_DEPTH_MOVES 2
+#define LMR_REDUCTION_LIMIT 5
+#define LMR_FULL_DEPTH_MOVES 3
 
 const int MAX_CHECK_EXTENSIONS = 4;
 
@@ -52,7 +52,7 @@ typedef struct {
 
 
 static Position pos;
-inline Position *GetSearchPosition() {
+Position *GetSearchPosition() {
 	return &pos;
 }
 
@@ -76,8 +76,8 @@ static int pv_length[256];
 static U16 pv_table[256][256];
 
 
-void PrintMoveStack(Position *pos) {
-	PositionState *it = pos->st;
+void PrintMoveStack(Position *p) {
+	PositionState *it = p->st;
 	int plycp=ply;
 	while (plycp--) {
 		it--;
@@ -118,7 +118,7 @@ void SearchSystemInit() {
 
 static int gs;
 
-inline void IterativeDeepSearch(U32 white_time_ms, U32 black_time_ms) {
+void IterativeDeepSearch(U32 white_time_ms, U32 black_time_ms) {
 	// reset data structures
 	memset(killer_moves, 0, 256*3 * sizeof(U16));
 	memset(history_moves, 0, 2*7*64 * sizeof(int));
@@ -138,18 +138,18 @@ inline void IterativeDeepSearch(U32 white_time_ms, U32 black_time_ms) {
 
 	double time_left = (double)(pos.turn == WHITE ? white_time_ms : black_time_ms) / 1000.0;
 	// allocate less time if you've seen the move before
-	// TT_Entry tt = TT_GetEntry(position->hash);
-	// if (tt.key == position->hash && tt.depth >= 10) {
-	// 	time_max /= 2.0;
-	// }
+	TT_Entry *tt = TT_GetEntry(pos.st->hash);
+	if (tt->key == pos.st->hash && tt->depth >= 10) {
+	 	time_max /= 1.8;
+	}
 	if (gs == MIDDLEGAME) {
-		time_max = time_left / 15.0;
+		time_max = time_left / 12.0;
 	} else {
-		time_max = time_left / 20.0;
+		time_max = time_left / 15.0;
 	}
 	// allocate less time if they're playing the primary variation
 	if (pos.st->last_move && pos.st->last_move == pv_table[0][1]) {
-		time_max /= 1.5;
+		time_max /= 1.2;
 	}
 	int target_depth = 24;
 	int alpha = -INF;
@@ -249,7 +249,10 @@ inline void IterativeDeepSearch(U32 white_time_ms, U32 black_time_ms) {
 	printf("Transpositions: %d\n", transpositions);
 	// } else {
 	//BestMoveOutput(tte->move);
-	assert(tte->move == pv_table[0][0]);
+	if (tte->move != pv_table[0][0]) {
+		printf("ERROR: Transposition table move not equal to pv move!!!\n");
+	}
+	//assert(tte->move == pv_table[0][0]);
 	BestMoveOutput(pv_table[0][0]);
 	//}
 	if (!tte) {
@@ -422,55 +425,6 @@ static inline int read_hash_entry(TT_Entry *previous_results, int *alpha, int *b
 }
 
 
-// int StaticExchangeEvaluation(U16 move, Color turn) {
-// 	const U16 sqr = to_sqr(move);
-// 	U16 attacker_pos = from_sqr(move);
-// 	// immediate attackers
-// 	U64 xRayUpdate = pos.pieceBB[PAWN] | pos.pieceBB[BISHOP] | pos.pieceBB[ROOK] | pos.pieceBB[QUEEN];
-	
-// 	U64 occupancy = pos.pieceBB[ANY];
-// 	U64 attackers[2];
-// 	attackers[WHITE] = attackers_to_col(&pos, sqr, pos.colorBB[BLACK], WHITE);
-// 	attackers[BLACK] = attackers_to_col(&pos, sqr, pos.colorBB[WHITE], BLACK);
-
-// 	int scores[32];
-// 	int scores_index=0;
-// 	scores[0] = get_piece_value(PositionGetPiece(&pos, sqr));
-// 	// undefended
-// 	PieceType pt = PositionGetPiece(&pos, from_sqr(move));
-// 	//attackers[!turn] = attackers_to_col(&pos, sqr, occupancy, !turn);
-// 	// This is the piece currently on the square
-// 	do {
-// 		scores_index++;
-// 		scores[scores_index] = get_piece_value(pt) - scores[scores_index-1];
-// 		if (MAX(-scores[scores_index-1], scores[scores_index]) < 0) {
-// 			break;
-// 		}
-// 		pop_bit(occupancy, attacker_pos);
-// 		pop_bit(attackers[WHITE], attacker_pos);
-// 		pop_bit(attackers[BLACK], attacker_pos);
-// 		// if (get_bit(xRayUpdate, attacker_pos)) {
-// 		// 	// could be discovered attack, need to update
-// 		// }
-// 		turn = !turn;
-// 		//attackers[turn] = attackers_to_col(&pos, sqr, occupancy, turn);
-// 		//assert(attackers[turn] != 0);
-// 		DebugOutputBB(attackers[turn]);
-// 		attacker_pos = GetLeastValuablePiece(attackers[turn], &pt);
-// 	} while (attacker_pos != SQUARE_NONE);
-// 	printf("%d\r\n", scores_index);
-// 	while (--scores_index) {
-// 		scores[scores_index-1] = -MAX(-scores[scores_index-1], scores[scores_index]);
-// 	}
-// 	// heres how it works:
-// 	// iterative over every attacker of the piece. take with lowest value piece.
-// 	// switch sides. continue.
-// 	// when there are no attackers left, we have our final value
-// 	// there can't be x ray pieces behind knight or king
-// 	return scores[0];
-// }
-
-
 static inline int Quiescence(int alpha, int beta, int depth) {
 	int best_eval;
 	int stand_pat=-INF;
@@ -512,77 +466,6 @@ static inline int Quiescence(int alpha, int beta, int depth) {
 		return best_eval;
 	}
 	stand_pat = best_eval;
-
-	// TT_Entry *tt = TT_GetEntry(pos.st->hash);
-	// int tt_eval = tt ? tt->eval : EVAL_NONE;
-	// int tt_eval_read = EVAL_NONE;
-	// int tt_static_eval = tt ? tt->static_eval : EVAL_NONE;
-	// U16 best_move = tt ? tt->move : MOVE_NONE;
-	// U8 tt_depth = tt ? tt->depth : DEPTH_NONE;
-
-	// if (tt_eval != EVAL_NONE && pvNode == 0) {
-	// 	tt_eval_read = read_hash_entry(tt, alpha, beta);
-	// 	if (tt_eval_read != EVAL_NONE) {
-	// 		return tt_eval_read;
-	// 	}
-	// }
-
-	// if (pos.st->is_check) {
-	// 	best_eval = -INF;
-	// } else {
-	// 	if (tt_static_eval != EVAL_NONE) {
-	// 		best_eval = tt_static_eval;
-	// 	} else {
-	// 		pos.st->static_eval = best_eval = FlatEvaluate(&pos);
-	// 		if (tt) {
-	// 			tt->static_eval = best_eval;
-	// 		}
-	// 	}
-	// 	if (best_eval >= beta) {
-	// 		if (!tt) {
-	// 		 	TT_SetEntry(pos.st->hash, EVAL_NONE, DEPTH_NONE, MOVE_NONE, DONT_EXIST, pos.st->static_eval);
-	// 		} else if (tt_static_eval == EVAL_NONE) {
-	// 		 	tt->static_eval = pos.st->static_eval;
-	// 		}
-	// 		return best_eval;
-	// 	} if (best_eval > alpha) {
-	// 		alpha = best_eval;
-	// 	}
-	// }
-	
-	// early cutoff	
-	// best_eval = tt_static_eval;
-	// if (tt_static_eval != EVAL_NONE) {
-	// 	pos.st->static_eval = tt_static_eval;
-	// }
-	// if (pos.st->is_check) {
-	// 	best_eval = -INF;
-	// } else {
-	// 	if (tt) {
-	// 		if (tt_eval != EVAL_NONE) {
-	// 			best_eval = FlatEvaluate(&pos);
-	// 		}
-	// 	}
-	// 	if (best_eval == EVAL_NONE) {
-	// 		pos.st->static_eval = best_eval = FlatEvaluate(&pos);
-	// 		tt_static_eval = best_eval;
-	// 	}
-		
-	// 	if (best_eval >= beta) {
-	// 		if (!tt) {
-	// 			TT_SetEntry(pos.st->hash, best_eval, DEPTH_NONE, MOVE_NONE, BOUND_HIGH, tt_static_eval);
-	// 		}
-	// 		return best_eval;
-	// 	}
-	// 	if (best_eval > alpha) {
-	// 		alpha = best_eval;
-	// 	} else {
-	// 		// futility prunning
-	// 		if (best_eval + 965 < alpha) {
-	// 			return alpha;
-	// 		}
-	// 	}
-	// }
 
 	Moves moves = PositionGenerateMoves(&pos, pos.turn, MOVE_TYPE_CAPTURE);
 	if (pos.st->is_check) {
@@ -636,7 +519,6 @@ static inline int Search(int alpha, int beta, int depth) {
 		return Quiescence(alpha, beta, 0);
 	}
 
-
 	int new_depth = DEPTH_NONE;
 	U16 best_move = MOVE_NONE;
 	int best_eval = -INF;
@@ -645,7 +527,7 @@ static inline int Search(int alpha, int beta, int depth) {
 	int zwSearch = (beta-alpha <= 1);
 
 	// retrieve hash table entry
-	TT_Entry *tte = TT_GetEntry(pos.st->hash);
+	TT_Entry *tte = depth >= 1 ? TT_GetEntry(pos.st->hash) : NULL;
 	int node_type=DONT_EXIST;
 	if (tte) {
 		// assert(tte->key == pos.st->hash);
@@ -820,7 +702,7 @@ static inline int Search(int alpha, int beta, int depth) {
 		} else {
 			TT_SetEntry(new_entry);
 		}
-	} else {
+	} else if (depth >= 2) {
 		NodeType nt= DONT_EXIST;
 		if (best_eval >= beta) {
 			nt = BOUND_HIGH;
@@ -839,18 +721,5 @@ static inline int Search(int alpha, int beta, int depth) {
 			TT_SetEntry(new_entry);
 		}
 	}
-	// {
-	// 	TT_Entry *test_entry = TT_GetEntry(pos.st->hash);
-	// 	//assert(pvNode == 0 || test_entry->move != MOVE_NONE);
-	// 	assert(test_entry->depth == depth);
-	// 	assert(test_entry->move == best_move);
-	// 	assert(TT_GetNodeType(test_entry) == nt);
-	// 	assert(TT_IsPvNode(test_entry) == is_pv);
-	// 	assert(test_entry->eval == best_eval);
-	// }
-	//}
-	// if (best_eval >= beta) {
-	// 	return beta;
-	// }
 	return best_eval;
 }

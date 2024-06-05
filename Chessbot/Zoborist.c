@@ -14,7 +14,7 @@ U64 random_en_passant_square[8];
 
 
 
-typedef struct ranctx { U64 a; U64 b; U64 c; U64 d; } ranctx;
+/*typedef struct ranctx { U64 a; U64 b; U64 c; U64 d; } ranctx;
 
 static ranctx rand_state;
 
@@ -38,15 +38,17 @@ void raninit( ranctx *x, U64 seed ) {
 }
 
 
+*/
 static U64 rand_val() {
 	return Xoshiro256GetRand();
 	//return ranval(&rand_state);
 }
 
-
 void ZHashInit() {
-
-	raninit(&rand_state, 0xf83b873);
+	long_jump();
+	long_jump();
+	jump();
+	//raninit(&rand_state, 0xf83b873);
 	// generate random number for every piece on every square
 	for (PieceType pt = PAWN; pt <= KING; pt++) {
 		for (Color color = WHITE; color <= BLACK; color++) {
@@ -64,9 +66,8 @@ void ZHashInit() {
 	}
 }
 
-
 U64 ZHash(Position* pos) {
-	U64 hash = 0ULL;
+	U64 hash = random_castling[pos->st->castling_rights];
 	// xor all pieces
 	for (Color color = WHITE; color <= BLACK; color++) {
 		for (PieceType pt = PAWN; pt <= KING; pt++) {
@@ -78,8 +79,6 @@ U64 ZHash(Position* pos) {
 		}
 	}
 	
-	// castling
-	hash ^= random_castling[pos->st->castling_rights];
 	// side to move
 	if (pos->turn == BLACK) {
 		hash ^= random_black_to_move;

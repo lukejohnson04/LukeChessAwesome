@@ -18,14 +18,26 @@ typedef enum {
 	BOUND_HIGH
 } NodeType;
 
-typedef struct {
+#pragma pack(1)
+struct TT_Entry {
 	U64 key;
     int eval;
 	int static_eval;
 	U16 move;
 	U8 depth;
 	U8 flags;
-} TT_Entry;
+};
+struct TTP_Entry {
+	U64 key;
+	int eval;
+};
+
+
+
+#pragma pack()
+
+typedef struct TT_Entry TT_Entry;
+typedef struct TTP_Entry TTP_Entry;
 
 // flags
 // generation - 5 bits
@@ -92,11 +104,6 @@ int TT_PositionSeenBefore(U64 hash);
 // Pawn hash table
 #define TRANS_PAWN_BITS 24
 #define TTP_SIZE ((1ULL << TRANS_PAWN_BITS))
-
-typedef struct {
-	U64 key;
-	int eval;
-} TTP_Entry;
 
 
 TTP_Entry *TTP_GetEntry(U64 hash);

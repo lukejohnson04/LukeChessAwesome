@@ -487,7 +487,7 @@ inline U64 get_rook_attacks(U16 sqr, U64 occupancy) {
 	return rook_attacks[sqr * 4096 + occupancy];
 }
 
-inline U64 attacks_bb(PieceType pt, U16 square, U64 occupied) {
+U64 attacks_bb(PieceType pt, U16 square, U64 occupied) {
 	switch(pt) {
 	case ROOK:
 		return get_rook_attacks(square, occupied);

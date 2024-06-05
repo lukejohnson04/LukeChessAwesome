@@ -1,6 +1,13 @@
 {
     "files.associations": {
         "compare": "c",
-        "type_traits": "c"
+        "type_traits": "c",
+        "position.h": "c",
+        "stdlib.h": "c",
+        "bitboard.h": "c",
+        "zoborist.h": "c",
+        "evaluate.h": "c",
+        "xoshiro256plusplus.h": "c",
+        "string.h": "c"
     }
 }
