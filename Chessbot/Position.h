@@ -70,21 +70,32 @@ typedef struct {
 
 	U8 piece_count[8*2];
 	int ply;
+	int piece_count_total;
 } Position;
 
 
-static inline int IsRepitition(Position *position) {
-	int occ=0;
+static inline int IsRepitition(Position *position, int count) {
+	int occ=1;
 	for (int ply = position->turn; ply<position->ply; ply += 2) {
 		if (position->st->hash == position->states[ply].hash) {
 			occ++;
-			if (occ == 2) {
+			if (occ >= count) {
 				return 1;
 			}
 		}
 	}
 	return 0;
 }
+
+static inline int IsRepititionWithinSearch(Position *position, int start_ply) {
+	for (int ply = start_ply; ply<position->ply; ply += 2) {
+		if (position->st->hash == position->states[ply].hash) {
+			return 1;
+		}
+	}
+	return 0;
+}
+
 
 U64 PositionGetControlBB(Position *position, Color turn);
 

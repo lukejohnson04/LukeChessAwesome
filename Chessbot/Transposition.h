@@ -6,14 +6,14 @@
 // 27 normally
 // 22 debug
 #define TRANS_BITS 27
-
+#define TT_SIZE ((1ULL << TRANS_BITS))
 
 static const U64 bb_mask = (1ULL << TRANS_BITS) - 1;
 
 
 typedef enum {
 	DONT_EXIST,
-	BOUND_EXACT,						// Best move from previous, a < s < b
+	BOUND_EXACT,					// Best move from previous, a < s < b
 	BOUND_LOW,						// There's a refutation that cuts the node. If this is the type, the move stored is the refutation
 	BOUND_HIGH
 } NodeType;
@@ -31,9 +31,6 @@ struct TTP_Entry {
 	U64 key;
 	int eval;
 };
-
-
-
 #pragma pack()
 
 typedef struct TT_Entry TT_Entry;
@@ -66,19 +63,7 @@ static inline void TT_SetType(TT_Entry *tt, NodeType type) {
 	tt->flags |= (int)type;
 }
 
-static inline int TT_IsPvNode(TT_Entry *tt) {
-	return (tt->flags & 4) ? 1 : 0;
-}
-
-static inline void TT_SetPvNode(TT_Entry *tt, int pvNode) {
-	if (pvNode) {
-		tt->flags |= 4;
-	} else {
-		tt->flags &= ~4;
-	}
-}
-
-static inline TT_Entry CreateTTEntry(U64 hash, U16 move, int eval, U8 depth, int static_eval, NodeType type, int is_pv, int gen) {
+static inline TT_Entry CreateTTEntry(U64 hash, U16 move, int eval, U8 depth, int static_eval, NodeType type, int gen) {
 	TT_Entry res;
 	res.key = hash;
 	res.move = move;
@@ -87,7 +72,6 @@ static inline TT_Entry CreateTTEntry(U64 hash, U16 move, int eval, U8 depth, int
 	res.static_eval = static_eval;
 	res.flags = 0;
 	TT_SetType(&res, type);
-	TT_SetPvNode(&res, is_pv);
 	TT_SetNodeGen(&res, gen);
 	return res;
 }

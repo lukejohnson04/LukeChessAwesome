@@ -4,9 +4,6 @@
 #include <assert.h>
 
 
-#define TT_SIZE 80000000 // ((1ULL << TRANS_BITS))
-
-
 static int store_collisions=0;
 static int retrievals=0;
 static int retrieval_collisions=0;
@@ -46,7 +43,7 @@ void TranspositionTableInit() {
    	//tt = malloc(TT_SIZE * sizeof(TT_Entry));
     memset(tt, 0, tt_size);
     printf("Transposition table size: %lld Mb\n", tt_size/1000000);
-    printf("Entries in table: %d\n", TT_SIZE);
+    printf("Entries in table: %d\n", (int)TT_SIZE);
     printf("Sizeof TT_Entry: %llu\n", (long long unsigned int)sizeof(TT_Entry));
 
     ttp = malloc((TTP_SIZE) * sizeof(TTP_Entry));
@@ -58,8 +55,8 @@ void TranspositionTableInit() {
     printf("Sizeof TTP_Entry: %llu\n", (long long unsigned int)sizeof(TTP_Entry));
 
 
-	TT_Entry test_entry = CreateTTEntry(0ULL, MOVE_NONE, EVAL_NONE, DEPTH_NONE, DONT_EXIST, EVAL_NONE, 0, 1);
-	printf("Test entry is pv: %d\n", TT_IsPvNode(&test_entry));
+	TT_Entry test_entry = CreateTTEntry(0ULL, MOVE_NONE, EVAL_NONE, DEPTH_NONE, DONT_EXIST, EVAL_NONE, 1);
+	printf("Test entry is pv: %d\n", TT_GetNodeType(&test_entry) == BOUND_EXACT);
 }
 
 void TranspositionTableTerminate() {
@@ -70,23 +67,27 @@ void TranspositionTableTerminate() {
 static const int cluster_size=3;
 
 void TT_SetEntry(TT_Entry tte) {
-	TT_Entry *entry = &tt[tte.key % TT_SIZE];
-	int pvNode = TT_IsPvNode(&tte);
+	U64 key = tte.key & bb_mask;
+	TT_Entry *entry = &tt[key];
+	int pvNode = TT_GetNodeType(&tte) == BOUND_EXACT;
 	// we're overwriting nodes of the same key, which used to be pv nodes, with new bad data?
 	TT_Entry *iter=entry;
 	int cnt=cluster_size;
+
 	while (cnt--) {
 		// pv only and depth only
 		if (iter->key == 0 || iter->key == tte.key) {
 			entry = iter;
 			goto save;
-		} if (iter->eval == EVAL_NONE || (iter->move == MOVE_NONE || iter->move == MOVE_NULL)) {
-			entry = iter;
-			goto save;
 		}
-		if (TT_IsPvNode(iter)) {
+		if (TT_GetNodeType(iter) == BOUND_EXACT) {
 			iter++;
 			continue;
+		}
+
+		if (iter->eval == EVAL_NONE || (iter->move == MOVE_NONE || iter->move == MOVE_NULL)) {
+			entry = iter;
+			goto save;
 		}
 		if (tte.depth >= iter->depth) {
 			entry = iter;
@@ -98,34 +99,17 @@ void TT_SetEntry(TT_Entry tte) {
 		return;
 	}
 	store_collisions++;
-	goto save;
-	// second round - choose which to replace
-	// iter = entry;
-	// cnt = cluster_size;
-	// while(cnt--) {
-	// 	if (pvNode || (tte.depth >= iter->depth && !TT_IsPvNode(iter))) {
-	// 		entry = iter;
-	// 		goto save;
-	// 	}
-	// 	iter++;
-	// }
-
-	return;
 save:
-	if (TT_IsPvNode(entry)) {
-		printf("FUCKFUCKFUCKFUCK\n");
-	}
 	hash_saves++;
 	*entry = tte;
 }
 
-void TT_SaveEntry(TT_Entry *entry, U64 key, int eval, U16 move, U8 depth, U8 type, int pvNode, int static_eval, int gen) {
+void TT_SaveEntry(TT_Entry *entry, U64 key, int eval, U16 move, U8 depth, U8 type, int static_eval, int gen) {
 	entry->key = key;
 	entry->eval = eval;
 	entry->move = move;
 	entry->depth = depth;
 	TT_SetType(entry, type);
-	TT_SetPvNode(entry, pvNode);
 	TT_SetNodeGen(entry, gen);
 	entry->static_eval = static_eval;
 }
@@ -133,16 +117,16 @@ void TT_SaveEntry(TT_Entry *entry, U64 key, int eval, U16 move, U8 depth, U8 typ
 
 TT_Entry *TT_GetEntry(U64 hash) {
 	assert(hash);
-	TT_Entry *prev = &tt[hash % TT_SIZE];
+	U64 key = hash & bb_mask;
+	TT_Entry *prev = &tt[key];
 	int cnt=cluster_size;
 	int collision=1;
 	while (cnt--) {
 		if (prev->key == hash) {
 			retrievals++;
 			return prev;
-		} if (prev->key == 0){
-			return NULL;
-			//collision = 0;
+		} else if (prev->key == 0ULL) {
+			collision=0;
 		}
 		prev++;
 	}
@@ -151,12 +135,19 @@ TT_Entry *TT_GetEntry(U64 hash) {
 }
 
 int TT_PositionSeenBefore(U64 hash) {
-    if (tt[hash % TT_SIZE].key == hash) {
-        return 1;
-    }
-    if (tt[hash % TT_SIZE].key != 0) {
-        retrieval_collisions++;
-    }
+	U64 key = hash & bb_mask;
+	int cnt=cluster_size;
+	TT_Entry *prev=&tt[key];
+	int found=0;
+	while (cnt--) {
+		if (prev->key == hash) {
+			return 1;
+		}
+		prev++;
+	}
+	if (tt[key].key != 0) {
+		retrieval_collisions++;
+	}
     return 0;
 }
 

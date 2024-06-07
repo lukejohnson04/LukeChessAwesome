@@ -5,3 +5,5 @@
 *.filters
 *.vcxproj
 callgrind.out.*
+/.vs
+/.vscode

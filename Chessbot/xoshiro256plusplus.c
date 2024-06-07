@@ -26,7 +26,10 @@ static inline uint64_t rotl(const uint64_t x, int k) {
 }
 
 
-static uint64_t s[4] = {0xD70B39B0F7BB34A1, 0x7C38ADBB4F8B8B47, 0x6281DDB49AE3356A, 0xF34A73262B13E475 };
+static uint64_t s[4] = {6457827717110365317,
+    3203168211198807973,
+    9817491932198370423,
+    4593380528125082431};//0xD70B39B0F7BB34A1, 0x7C38ADBB4F8B8B47, 0x6281DDB49AE3356A, 0xF34A73262B13E475 };
 
 static uint64_t next(void) {
 	const uint64_t result = rotl(s[0] + s[3], 23) + s[0];

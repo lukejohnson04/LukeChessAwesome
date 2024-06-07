@@ -169,13 +169,13 @@ void debug(Position *position) {
 }
 
 
-void go(U32 white_time_ms, U32 black_time_ms) {
+inline void go(U32 white_time_ms, U32 black_time_ms, U32 white_increment_ms, U32 black_increment_ms) {
 	//if (moves <= 7) {
 	//	depth -= 1;
 	//}
 	DebugOutputPosition(GetSearchPosition());
 	//MoveEntry head = NegaMax(&position, depth, position.turn == WHITE ? 1 : 0, -INF, INF, 2);
-	IterativeDeepSearch(white_time_ms, black_time_ms);
+	IterativeDeepSearch(white_time_ms, black_time_ms, white_increment_ms, black_increment_ms);
 }
 
 void static_evaluate(Position *position) {
@@ -261,7 +261,26 @@ int main() {
 				black_time_ms += (*it) - '0';
 				it++;
 			}
-			go(white_time_ms, black_time_ms);
+			// inc
+			U32 white_increment_ms = 0;
+			U32 black_increment_ms = 0;
+			if (*it == ' ') {
+				it += 6;
+				while (*it != ' ' && *it != '\n' && *it != '\0') {
+					white_increment_ms *= 10;
+					white_increment_ms += (*it) - '0';
+					it++;
+				}
+			}
+			if (*it == ' ') {
+				it += 6;
+				while (*it != ' ' && *it != '\n' && *it != '\0') {
+					black_increment_ms *= 10;
+					black_increment_ms += (*it) - '0';
+					it++;
+				}
+			}
+			go(white_time_ms, black_time_ms, white_increment_ms, black_increment_ms);
 			fflush(stdout);
 		} else if (strncmp(it, "staticeval", 10) == 0) {
 			it += 11;
@@ -286,7 +305,7 @@ int main() {
 			char buffer[256];
 			while (fgets(buffer,256,fp)) {
 				PositionLoadFen(&debug_position,buffer);
-				IterativeDeepSearch(1000,1000);
+				IterativeDeepSearch(1000,1000,0,0);
 				fgets(buffer,256,fp);
 				int stockfish_eval = atoi(buffer);
 				printf("Stockfish eval: %d\n", stockfish_eval);
@@ -303,29 +322,13 @@ int main() {
 				while (*it != 'm' && *it != '\n' && *it != '\0') {
 					it++;
 				} 
-			} else {
-				continue;
 			}
 			if (strncmp(it, "moves", 5) == 0) {
 				it += 6;
 				ReadMoves(&debug_position, it);
 			}
-			Moves moves;
-			moves.count=0; 
-			//DebugOutputBB(debug_position.st->blockers_for_king[debug_position.turn]);
-			//Moves moves = PositionGenerateMoves(&debug_position,debug_position.turn,MOVE_TYPE_NORMAL);
-			//DebugMoves(moves);
-			//debug(&debug_position);
-			// continue;
-			// PositionLoadFen(&position, it);
-
-			// //ReadMoves(&position, it);
-			// DebugOutputPosition(&position);
-			// DebugOutputBB(position.st->control[WHITE]);
-			// DebugOutputBB(position.st->control[BLACK]);
-			// Moves moves = PositionGenerateMoves(&position, position.turn);
-			// DebugMoves(moves);
-			// printf("%jd", moves.count);
+			int is_repitition = IsRepitition(GetSearchPosition(),0);
+			printf("Is position repitition: %d\n", is_repitition);
 			fflush(stdout);
 		} else if (strncmp(it, "eval", word.len) == 0) {
 			it += 5;
@@ -339,7 +342,7 @@ int main() {
 					it++;
 				} 
 			} else {
-				continue;
+				debug_position = *GetSearchPosition();
 			}
 			if (strncmp(it, "moves", 5) == 0) {
 				it += 6;
@@ -420,8 +423,8 @@ int main() {
 
 
 static void processUCI(void) {
-	printf("id name CraigEngine\r\n");
-	printf("id author John\r\n");
+	printf("id name Joshua \"The\" Robot Chess Robot \"Planet \" \"The\" Joshua\r\n");
+	printf("id author Joshua\r\n");
 	printf("uciok\r\n");
 	fflush(stdout);
 }
