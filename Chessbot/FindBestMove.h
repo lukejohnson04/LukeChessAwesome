@@ -7,17 +7,17 @@
 
 
 typedef struct {
-	int eval;
-	U16 move;
-	U8 depth;
+    int eval;
+    U16 move;
+    U8 depth;
 } SearchNode;
 
 static inline SearchNode CreateSearchNode(U16 move, int eval, U8 depth) {
-	SearchNode res;
-	res.move = move;
-	res.eval = eval;
-	res.depth = depth;
-	return res;
+    SearchNode res;
+    res.move = move;
+    res.eval = eval;
+    res.depth = depth;
+    return res;
 }
 
 void PrintMoveStack();
@@ -26,3 +26,4 @@ void IterativeDeepSearch(U32 white_time_ms, U32 black_time_ms, U32 white_increme
 //int StaticExchangeEvaluation(U16 move, const Color og_color);
 void SearchDebug();
 Position *GetSearchPosition();
+void DebugOutputMoveScores();

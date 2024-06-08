@@ -1,3 +1,3 @@
 @echo off
-call "B:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvarsall.bat" x64
-set path=B:\dev\Chessbot\Chessbot;%path%
+SET script= "%VCVARS_PATH%\vcvarsall.bat"
+call %script% x64
