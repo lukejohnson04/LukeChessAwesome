@@ -130,9 +130,12 @@ static inline void PositionPutPiece(Position* pos, PieceType pt, Color color, U1
 	set_bit(pos->pieceBB[ANY], sqr);
 	set_bit(pos->colorBB[color], sqr);
 	pos->board[sqr] = (char)(pt | (color << 4));
+	#ifdef DEBUG
 	if (pt == ANY) {
 		printf("ERROR!312323\n");
-	} if (pt == PAWN) {
+	}
+	#endif
+	if (pt == PAWN) {
 		pos->st->hash_pawns ^= ZHashGetRand(PAWN, color, sqr);
 	}
 	pos->st->hash ^= ZHashGetRand(pt, color, sqr);
@@ -150,9 +153,12 @@ static inline void MovePiece(Position* pos, U16 from, U16 to) {
 	pos->board[from] = ANY;
 	pos->board[to] = (char)(pt | (color << 4));
 	// update hash
+#ifdef DEBUG
 	if (pt == ANY) {
 		printf("ERROR!99999\n");
-	} if (pt == PAWN) {
+	}
+#endif
+	if (pt == PAWN) {
 		pos->st->hash_pawns ^= ZHashGetRand(PAWN, color, from);
 		pos->st->hash_pawns ^= ZHashGetRand(PAWN, color, to);
 	}
@@ -163,13 +169,16 @@ static inline void MovePiece(Position* pos, U16 from, U16 to) {
 static inline void RemovePiece(Position* pos, U16 sqr) {
 	Color color = PositionGetColor(pos, sqr);
 	PieceType pt = PositionGetPiece(pos, sqr);
+#ifdef DEBUG
 	if (pt == ANY) {
 		printf("ERROR!555923\n");
 	} else if (pt == KING) {
 		printf("Tried to remove king!!!\n");
 		DebugOutputPosition(pos);
 		assert(0);
-	} if (pt == PAWN) {
+	}
+#endif
+	if (pt == PAWN) {
 		pos->st->hash_pawns ^= ZHashGetRand(PAWN, color, sqr);
 	}
 	pop_bit(pos->pieceBB[pt], sqr);
@@ -1423,7 +1432,7 @@ static U64 see_attackers_to(Position *pos, U16 target, U64 occupied, Color color
 
 
 int StaticExchangeEvaluation(Position *pos, U16 move, Color turn) {
-	const U16 sqr = to_sqr(move);
+	U16 sqr = to_sqr(move);
 	U16 attacker_pos = from_sqr(move);
 	// immediate attackers
 	U64 xRayUpdate = pos->pieceBB[PAWN] | pos->pieceBB[BISHOP] | pos->pieceBB[ROOK] | pos->pieceBB[QUEEN];

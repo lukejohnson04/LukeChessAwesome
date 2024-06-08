@@ -169,13 +169,13 @@ void debug(Position *position) {
 }
 
 
-inline void go(U32 white_time_ms, U32 black_time_ms, U32 white_increment_ms, U32 black_increment_ms) {
+inline void go(U32 white_time_ms, U32 black_time_ms, U32 white_increment_ms, U32 black_increment_ms, int fixed_movetime) {
 	//if (moves <= 7) {
 	//	depth -= 1;
 	//}
-	DebugOutputPosition(GetSearchPosition());
+	//DebugOutputPosition(GetSearchPosition());
 	//MoveEntry head = NegaMax(&position, depth, position.turn == WHITE ? 1 : 0, -INF, INF, 2);
-	IterativeDeepSearch(white_time_ms, black_time_ms, white_increment_ms, black_increment_ms);
+	IterativeDeepSearch(white_time_ms, black_time_ms, white_increment_ms, black_increment_ms, fixed_movetime);
 }
 
 void static_evaluate(Position *position) {
@@ -185,7 +185,7 @@ void static_evaluate(Position *position) {
 
 int main() {
 	
-	char input[2024];
+	char input[2048];
 
 	// fix lol
 	MagicInit();
@@ -245,11 +245,23 @@ int main() {
 			// 	fflush(stdout);
 			// 	continue;
 			// }
-			it += 3;
-			// get white time
-			it += 6;
+			int fixed_movetime=0;
 			U32 white_time_ms = 0;
 			U32 black_time_ms = 0;
+			U32 white_increment_ms = 0;
+			U32 black_increment_ms = 0;
+			it += 3;
+			if (strncmp(it, "movetime", 8)==0) {
+				it += 9;
+				while (*it != ' ' && *it != '\n' && *it != '\0') {
+					fixed_movetime *= 10;
+					fixed_movetime += (*it) - '0';
+					it++;
+				}
+				goto begin_search;
+			}
+			// get white time
+			it += 6;
 			while (*it != ' ') {
 				white_time_ms *= 10;
 				white_time_ms += (*it) - '0';
@@ -262,8 +274,6 @@ int main() {
 				it++;
 			}
 			// inc
-			U32 white_increment_ms = 0;
-			U32 black_increment_ms = 0;
 			if (*it == ' ') {
 				it += 6;
 				while (*it != ' ' && *it != '\n' && *it != '\0') {
@@ -280,7 +290,8 @@ int main() {
 					it++;
 				}
 			}
-			go(white_time_ms, black_time_ms, white_increment_ms, black_increment_ms);
+		begin_search:
+			go(white_time_ms, black_time_ms, white_increment_ms, black_increment_ms,fixed_movetime);
 			fflush(stdout);
 		} else if (strncmp(it, "staticeval", 10) == 0) {
 			it += 11;
@@ -305,7 +316,7 @@ int main() {
 			char buffer[256];
 			while (fgets(buffer,256,fp)) {
 				PositionLoadFen(&debug_position,buffer);
-				IterativeDeepSearch(1000,1000,0,0);
+				// IterativeDeepSearch(1000,1000,0,0);
 				fgets(buffer,256,fp);
 				int stockfish_eval = atoi(buffer);
 				printf("Stockfish eval: %d\n", stockfish_eval);

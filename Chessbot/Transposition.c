@@ -46,10 +46,9 @@ void TranspositionTableInit() {
     printf("Entries in table: %d\n", (int)TT_SIZE);
     printf("Sizeof TT_Entry: %llu\n", (long long unsigned int)sizeof(TT_Entry));
 
-    ttp = malloc((TTP_SIZE) * sizeof(TTP_Entry));
-    memset(ttp, 0, TTP_SIZE*sizeof(TTP_Entry));
-    U64 ttp_size = TTP_SIZE;
-    ttp_size *= (U64)sizeof(TTP_Entry);
+    U64 ttp_size = TTP_SIZE * sizeof(TTP_Entry);
+    ttp = (TTP_Entry*)malloc(ttp_size);
+    memset(ttp, 0, ttp_size);
     printf("Pawn hash table size: %lld Mb\n", ttp_size/1000000);
     printf("Entries in pawn hash table: %lld\n", TTP_SIZE);
     printf("Sizeof TTP_Entry: %llu\n", (long long unsigned int)sizeof(TTP_Entry));
@@ -75,36 +74,48 @@ void TT_SetEntry(TT_Entry tte) {
 	int cnt=cluster_size;
 
 	while (cnt--) {
-		// pv only and depth only
-		if (iter->key == 0 || iter->key == tte.key) {
-			entry = iter;
-			goto save;
-		}
-		if (TT_GetNodeType(iter) == BOUND_EXACT) {
-			iter++;
-			continue;
-		}
-
-		if (iter->eval == EVAL_NONE || (iter->move == MOVE_NONE || iter->move == MOVE_NULL)) {
-			entry = iter;
-			goto save;
-		}
-		if (tte.depth >= iter->depth) {
+		if (iter->key == 0 || iter->key == tte.key || (pvNode && TT_GetNodeType(iter) != BOUND_EXACT) || tte.depth >= iter->depth) {
 			entry = iter;
 			goto save;
 		}
 		iter++;
 	}
-	if (tte.eval == EVAL_NONE) {
-		return;
-	}
+	// cnt = cluster_size;
+	// iter=entry;
+	// while (cnt--) {
+	// 	// pv only and depth only
+	// 	if (iter->key == 0 || tte.depth >= iter->depth) {
+	// 		// if ((pvNode && (tte.depth >= iter->depth || TT_GetNodeType(iter) != BOUND_EXACT)) || (TT_GetNodeType(iter) != BOUND_EXACT && tte.depth >= iter->depth)) {
+	// 		entry = iter;
+	// 		goto save;
+	// 		// }
+	// 	}
+	// 	// if (TT_GetNodeType(iter) == BOUND_EXACT) {
+	// 	// 	iter++;
+	// 	// 	continue;
+	// 	// }
+
+	// 	// if (iter->eval == EVAL_NONE || (iter->move == MOVE_NONE || iter->move == MOVE_NULL)) {
+	// 	// 	entry = iter;
+	// 	// 	goto save;
+	// 	// }
+	// 	// if (tte.depth >= iter->depth) {
+	// 	// 	entry = iter;
+	// 	// 	goto save;
+	// 	// }
+	// 	iter++;
+	// }
 	store_collisions++;
+	return;
+	// if (tte.eval == EVAL_NONE) {
+	// 	return;
+	// }
 save:
 	hash_saves++;
 	*entry = tte;
 }
 
-void TT_SaveEntry(TT_Entry *entry, U64 key, int eval, U16 move, U8 depth, U8 type, int static_eval, int gen) {
+inline void TT_SaveEntry(TT_Entry *entry, U64 key, int eval, U16 move, U8 depth, U8 type, int static_eval, int gen) {
 	entry->key = key;
 	entry->eval = eval;
 	entry->move = move;
@@ -120,36 +131,35 @@ TT_Entry *TT_GetEntry(U64 hash) {
 	U64 key = hash & bb_mask;
 	TT_Entry *prev = &tt[key];
 	int cnt=cluster_size;
-	int collision=1;
 	while (cnt--) {
 		if (prev->key == hash) {
 			retrievals++;
 			return prev;
 		} else if (prev->key == 0ULL) {
-			collision=0;
+			return NULL;
 		}
 		prev++;
 	}
-	retrieval_collisions+=collision;
+	retrieval_collisions++;
 	return NULL;
 }
 
-int TT_PositionSeenBefore(U64 hash) {
-	U64 key = hash & bb_mask;
-	int cnt=cluster_size;
-	TT_Entry *prev=&tt[key];
-	int found=0;
-	while (cnt--) {
-		if (prev->key == hash) {
-			return 1;
-		}
-		prev++;
-	}
-	if (tt[key].key != 0) {
-		retrieval_collisions++;
-	}
-    return 0;
-}
+// int TT_PositionSeenBefore(U64 hash) {
+// 	U64 key = hash & bb_mask;
+// 	int cnt=cluster_size;
+// 	TT_Entry *prev=&tt[key];
+// 	int found=0;
+// 	while (cnt--) {
+// 		if (prev->key == hash) {
+// 			return 1;
+// 		}
+// 		prev++;
+// 	}
+// 	if (tt[key].key != 0) {
+// 		retrieval_collisions++;
+// 	}
+//     return 0;
+// }
 
 
 
@@ -169,5 +179,5 @@ void TTP_SetEntry(U64 hash, int eval) {
 	TTP_Entry n_entry;
 	n_entry.key = hash;
 	n_entry.eval = eval;
-	ttp[hash % TTP_SIZE] = n_entry;
+	ttp[hash & pawn_bb_mask] = n_entry;
 }

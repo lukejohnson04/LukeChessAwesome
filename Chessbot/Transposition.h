@@ -14,8 +14,8 @@ static const U64 bb_mask = (1ULL << TRANS_BITS) - 1;
 typedef enum {
 	DONT_EXIST,
 	BOUND_EXACT,					// Best move from previous, a < s < b
-	BOUND_LOW,						// There's a refutation that cuts the node. If this is the type, the move stored is the refutation
-	BOUND_HIGH
+	BOUND_LOWER,						// There's a refutation that cuts the node. If this is the type, the move stored is the refutation
+	BOUND_UPPER
 } NodeType;
 
 #pragma pack(1)
@@ -82,12 +82,13 @@ void TranspositionTableTerminate();
 
 void TT_SetEntry(TT_Entry tte);
 TT_Entry *TT_GetEntry(U64 hash);
-int TT_PositionSeenBefore(U64 hash);
+// int TT_PositionSeenBefore(U64 hash);
 
 
 // Pawn hash table
-#define TRANS_PAWN_BITS 24
+#define TRANS_PAWN_BITS 25
 #define TTP_SIZE ((1ULL << TRANS_PAWN_BITS))
+static const U64 pawn_bb_mask = ((1ULL << TRANS_PAWN_BITS)) - 1;
 
 
 TTP_Entry *TTP_GetEntry(U64 hash);
