@@ -3,8 +3,6 @@
 #include "FindBestMove.h"
 
 
-// 27 normally
-// 22 debug
 #define TRANS_BITS 28
 #define TT_SIZE ((1ULL << TRANS_BITS))
 
