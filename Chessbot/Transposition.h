@@ -5,7 +5,7 @@
 
 // 27 normally
 // 22 debug
-#define TRANS_BITS 27
+#define TRANS_BITS 28
 #define TT_SIZE ((1ULL << TRANS_BITS))
 
 static const U64 bb_mask = (1ULL << TRANS_BITS) - 1;
@@ -20,9 +20,9 @@ typedef enum {
 
 #pragma pack(1)
 struct TT_Entry {
-	U64 key;
+	U32 key;
     int eval;
-	int static_eval;
+	//int static_eval;
 	U16 move;
 	U8 depth;
 	U8 flags;
@@ -65,11 +65,11 @@ static inline void TT_SetType(TT_Entry *tt, NodeType type) {
 
 static inline TT_Entry CreateTTEntry(U64 hash, U16 move, int eval, U8 depth, int static_eval, NodeType type, int gen) {
 	TT_Entry res;
-	res.key = hash;
+	res.key = (U32)(hash >> 32);
 	res.move = move;
 	res.eval = eval;
 	res.depth = depth;
-	res.static_eval = static_eval;
+	// res.static_eval = static_eval;
 	res.flags = 0;
 	TT_SetType(&res, type);
 	TT_SetNodeGen(&res, gen);
@@ -80,7 +80,7 @@ static inline TT_Entry CreateTTEntry(U64 hash, U16 move, int eval, U8 depth, int
 void TranspositionTableInit();
 void TranspositionTableTerminate();
 
-void TT_SetEntry(TT_Entry tte);
+void TT_SetEntry(TT_Entry tte, U64 hash);
 TT_Entry *TT_GetEntry(U64 hash);
 // int TT_PositionSeenBefore(U64 hash);
 

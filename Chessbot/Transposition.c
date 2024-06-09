@@ -65,16 +65,17 @@ void TranspositionTableTerminate() {
 
 static const int cluster_size=3;
 
-void TT_SetEntry(TT_Entry tte) {
-	U64 key = tte.key & bb_mask;
+void TT_SetEntry(TT_Entry tte, U64 hash) {
+	U64 key = hash & bb_mask;
 	TT_Entry *entry = &tt[key];
 	int pvNode = TT_GetNodeType(&tte) == BOUND_EXACT;
 	// we're overwriting nodes of the same key, which used to be pv nodes, with new bad data?
 	TT_Entry *iter=entry;
 	int cnt=cluster_size;
+	U32 stored_hash = (U32)(hash >> 32);
 
 	while (cnt--) {
-		if (iter->key == 0 || iter->key == tte.key || (pvNode && TT_GetNodeType(iter) != BOUND_EXACT) || tte.depth >= iter->depth) {
+		if (iter->key == 0 || iter->key == stored_hash || (pvNode && TT_GetNodeType(iter) != BOUND_EXACT) || tte.depth >= iter->depth) {
 			entry = iter;
 			goto save;
 		}
@@ -115,27 +116,18 @@ save:
 	*entry = tte;
 }
 
-inline void TT_SaveEntry(TT_Entry *entry, U64 key, int eval, U16 move, U8 depth, U8 type, int static_eval, int gen) {
-	entry->key = key;
-	entry->eval = eval;
-	entry->move = move;
-	entry->depth = depth;
-	TT_SetType(entry, type);
-	TT_SetNodeGen(entry, gen);
-	entry->static_eval = static_eval;
-}
-
-
 TT_Entry *TT_GetEntry(U64 hash) {
 	assert(hash);
 	U64 key = hash & bb_mask;
 	TT_Entry *prev = &tt[key];
 	int cnt=cluster_size;
+	U32 stored_hash = (U32)(hash >> 32);
+
 	while (cnt--) {
-		if (prev->key == hash) {
+		if (prev->key == stored_hash) {
 			retrievals++;
 			return prev;
-		} else if (prev->key == 0ULL) {
+		} else if (prev->key == 0) {
 			return NULL;
 		}
 		prev++;
@@ -164,7 +156,7 @@ TT_Entry *TT_GetEntry(U64 hash) {
 
 
 TTP_Entry *TTP_GetEntry(U64 hash) {
-	TTP_Entry *prev = &ttp[hash % TTP_SIZE];
+	TTP_Entry *prev = &ttp[hash & pawn_bb_mask];
 	pawn_retrievals++;
 	if (prev->key == hash) {
 		return prev;

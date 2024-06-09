@@ -18,7 +18,7 @@ static const int piece_values[PIECE_COUNT] = {
 	300,
 	300,
 	500,
-	925,
+	900,
 	4000 // don't make this inf, this is just used for MVV LVA
 };
 

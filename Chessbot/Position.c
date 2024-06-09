@@ -696,13 +696,6 @@ void PositionUnmakeMove(Position *pos) {
 			MovePiece(pos, d8, a8);
 		}
 	}
-	// reset to prev castling rights
-	// if (undo_state.en_passant_square) {
-	// 	pos->st->hash ^= ZHashGetRandEnPassant(undo_state.en_passant_square % 8);
-	// } if (pos->st->en_passant_square) {
-	// 	pos->st->hash ^= ZHashGetRandEnPassant(pos->st->en_passant_square % 8);
-	// }
-
 	pos->king_squares[0] = pos->st->king_squares[0];
 	pos->king_squares[1] = pos->st->king_squares[1];
 	pos->st->hash = old_hash;
@@ -950,17 +943,13 @@ Moves PositionGenerateMoves(Position* position, Color turn, MoveType type) {
 
 
 	// king and pawn are the only pieces capable of generating illegal moves - for now
-	//PositionGeneratePieceMoves(position, &moves, KING, turn, target);
 	// pawns can move to any square that doesn't also have a piece of the same color on it
 	GeneratePawnMoves(position, turn, &moves, target);
 	int p_cnt=moves.count;
 	PositionRemoveIllegalMoves(position, &moves);
 	GenerateCastlingMoves(position, turn, &moves);
 	PositionGenerateKingMoves(position, &moves, turn, target & (~controlled));
-	
-	// for (PieceType pt = KNIGHT; pt <= QUEEN; pt++) {
-	// 	PositionGeneratePieceMoves(position, &moves, pt, turn, target);
-	// }
+
 	PositionGeneratePieceMoves(position, &moves, KNIGHT, turn, target);
 	PositionGeneratePieceMoves(position, &moves, BISHOP, turn, target);
 	PositionGeneratePieceMoves(position, &moves, ROOK, turn, target);
