@@ -152,30 +152,11 @@ void debug(Position *position) {
     AddMove(&moves, CreateMove(e7, e5));
     AddMove(&moves, CreateMove(g8, f6));
     hash_test_move_sequence(position, moves);
-    // Moves normal;
-    // Moves captures;
-    // normal = PositionGenerateMoves(position, position->turn, MOVE_TYPE_NORMAL);
-    // captures = PositionGenerateMoves(position, position->turn, MOVE_TYPE_CAPTURE);
-    // int normal_count=0;
-    // for (int ind=0; ind<normal.count; ind++) {
-    //  U16 move = normal.moves[ind];
-    //  if (PositionGetPiece(position, to_sqr(move)) != ANY || get_special_type(move) == EN_PASSANT) {
-    //      normal_count++;
-    //  }
-    // }
-    // DebugOutputPosition(position);
-    // printf("Normal Generator: %d\n", normal_count);
-    // printf("Captures Generator: %d\n", captures.count);
 }
 
 
-inline void go(U32 white_time_ms, U32 black_time_ms, U32 white_increment_ms, U32 black_increment_ms, int fixed_movetime) {
-    //if (moves <= 7) {
-    //  depth -= 1;
-    //}
-    //DebugOutputPosition(GetSearchPosition());
-    //MoveEntry head = NegaMax(&position, depth, position.turn == WHITE ? 1 : 0, -INF, INF, 2);
-    IterativeDeepSearch(white_time_ms, black_time_ms, white_increment_ms, black_increment_ms, fixed_movetime);
+inline void go(U32 white_time_ms, U32 black_time_ms, U32 white_increment_ms, U32 black_increment_ms, int fixed_movetime, int search_depth) {
+    IterativeDeepSearch(white_time_ms, black_time_ms, white_increment_ms, black_increment_ms, fixed_movetime, search_depth);
 }
 
 void static_evaluate(Position *position) {
@@ -241,17 +222,12 @@ int main() {
         } else if (strncmp(it, "mscore", 6)==0) {
             DebugOutputMoveScores();
         } else if (strncmp(it, "go", 2) == 0) {
-            // if (*(it+2) != ' ') {
-            //  // default search
-            //  go(60000, 60000);
-            //  fflush(stdout);
-            //  continue;
-            // }
             int fixed_movetime=0;
             U32 white_time_ms = 0;
             U32 black_time_ms = 0;
             U32 white_increment_ms = 0;
             U32 black_increment_ms = 0;
+            int search_depth = 0;
             it += 3;
             if (strncmp(it, "movetime", 8)==0) {
                 it += 9;
@@ -260,6 +236,15 @@ int main() {
                     fixed_movetime += (*it) - '0';
                     it++;
                 }
+                goto begin_search;
+            } else if (strncmp(it,"depth",5)==0) {
+                it += 6;
+                while (*it != ' ' && *it != '\n' && *it != '\0') {
+                    search_depth *= 10;
+                    search_depth += (*it) - '0';
+                    it++;
+                }
+                fixed_movetime = INF;
                 goto begin_search;
             }
             // get white time
@@ -293,7 +278,7 @@ int main() {
                 }
             }
         begin_search:
-            go(white_time_ms, black_time_ms, white_increment_ms, black_increment_ms,fixed_movetime);
+            go(white_time_ms, black_time_ms, white_increment_ms, black_increment_ms, fixed_movetime, search_depth);
             fflush(stdout);
         } else if (strncmp(it, "staticeval", 10) == 0) {
             it += 11;
@@ -326,22 +311,9 @@ int main() {
             fclose(fp);
         } else if (strncmp(it, "debug", 5) == 0) {
             it += 6;
-            if (strncmp(it, "startpos", 8) == 0) {
-                it += 9;
-                PositionLoadFen(&debug_position, startpos_fen);
-            } else if (strncmp(it, "fen", 3) == 0) {
-                it += 4;
-                PositionLoadFen(&debug_position, it);
-                while (*it != 'm' && *it != '\n' && *it != '\0') {
-                    it++;
-                } 
-            }
-            if (strncmp(it, "moves", 5) == 0) {
-                it += 6;
-                ReadMoves(&debug_position, it);
-            }
-            int is_repitition = IsRepitition(GetSearchPosition(),0);
-            printf("Is position repitition: %d\n", is_repitition);
+            Moves moves = PositionGenerateMoves(GetSearchPosition(),GetSearchPosition()->turn,MOVE_TYPE_THREAT);
+            DebugMoves(moves);
+            
             fflush(stdout);
         } else if (strncmp(it, "eval", word.len) == 0) {
             it += 5;

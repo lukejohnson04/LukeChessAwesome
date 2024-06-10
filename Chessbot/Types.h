@@ -108,6 +108,7 @@ typedef enum {
 	MOVE_TYPE_CAPTURE,
 	MOVE_TYPE_EVASION,
 	MOVE_TYPE_CHECK,
+	MOVE_TYPE_THREAT, // Threats are captures and checks
 	MOVE_TYPE_NORMAL
 } MoveType;
 

@@ -175,6 +175,8 @@ static inline void RemovePiece(Position* pos, U16 sqr) {
 	} else if (pt == KING) {
 		printf("Tried to remove king!!!\n");
 		DebugOutputPosition(pos);
+		output_move_str(pos->st->last_move);
+		printf("\n");
 		assert(0);
 	}
 #endif
@@ -931,10 +933,14 @@ Moves PositionGenerateMoves(Position* position, Color turn, MoveType type) {
 	Moves moves;
 	moves.count = 0;
 	
-	U64 target;
-	if (type != MOVE_TYPE_CAPTURE) {
+	U64 target=0ULL;
+	if (type != MOVE_TYPE_CAPTURE && type != MOVE_TYPE_THREAT) {
 	 	target = ~position->colorBB[turn];
-	} else {
+	} else if (type != MOVE_TYPE_CHECK) {
+		// for MOVE_TYPE_THREAT and MOVE_TYPE_CAPTURE,
+		// target simply stores all possible squares you can capture on
+		// for MOVE_TYPE_THREAT, this is OR'd with attack bb squares that would
+		// attack the king for each respective piece type
 	 	target = position->colorBB[!turn];
 	 	if (position->st->en_passant_square) {
 	 		set_bit(target, position->st->en_passant_square);
@@ -944,16 +950,32 @@ Moves PositionGenerateMoves(Position* position, Color turn, MoveType type) {
 
 	// king and pawn are the only pieces capable of generating illegal moves - for now
 	// pawns can move to any square that doesn't also have a piece of the same color on it
-	GeneratePawnMoves(position, turn, &moves, target);
-	int p_cnt=moves.count;
-	PositionRemoveIllegalMoves(position, &moves);
-	GenerateCastlingMoves(position, turn, &moves);
-	PositionGenerateKingMoves(position, &moves, turn, target & (~controlled));
+	if (type == MOVE_TYPE_CHECK || type == MOVE_TYPE_THREAT) {
+		U64 pieces_no_king = position->pieceBB[ANY] ^ square_bb(position->king_squares[!turn]);
+		U64 pawn_check_bb = PawnControlBB[turn][position->king_squares[!turn]];
+		GeneratePawnMoves(position, turn, &moves, target | pawn_check_bb);
+		PositionRemoveIllegalMoves(position, &moves);
+		if (type == MOVE_TYPE_THREAT) {
+			// generate king captures
+			PositionGenerateKingMoves(position, &moves, turn, target & (~controlled));
+		}
 
-	PositionGeneratePieceMoves(position, &moves, KNIGHT, turn, target);
-	PositionGeneratePieceMoves(position, &moves, BISHOP, turn, target);
-	PositionGeneratePieceMoves(position, &moves, ROOK, turn, target);
-	PositionGeneratePieceMoves(position, &moves, QUEEN, turn, target);
+		// generates checks for the most part but not discovered checks lol
+		PositionGeneratePieceMoves(position, &moves, KNIGHT, turn, target | (~position->colorBB[turn] & piece_attacks[KNIGHT][position->king_squares[!turn]]));
+		PositionGeneratePieceMoves(position, &moves, BISHOP, turn, target | (~position->colorBB[turn] & attacks_bb(BISHOP,position->king_squares[!turn],position->pieceBB[ANY])));
+		PositionGeneratePieceMoves(position, &moves, ROOK, turn, target | (~position->colorBB[turn] & attacks_bb(ROOK,position->king_squares[!turn],position->pieceBB[ANY])));
+		PositionGeneratePieceMoves(position, &moves, QUEEN, turn, target | (~position->colorBB[turn] & attacks_bb(QUEEN,position->king_squares[!turn],position->pieceBB[ANY])));
+	} else { // 7r/pp1rkp1p/2np2p1/4p2n/2B1P2P/2P1BP2/PP3PR1/1K1R4 w - - 1 20
+		GeneratePawnMoves(position, turn, &moves, target);
+		PositionRemoveIllegalMoves(position, &moves);
+		GenerateCastlingMoves(position, turn, &moves);
+		PositionGenerateKingMoves(position, &moves, turn, target & (~controlled));
+
+		PositionGeneratePieceMoves(position, &moves, KNIGHT, turn, target);
+		PositionGeneratePieceMoves(position, &moves, BISHOP, turn, target);
+		PositionGeneratePieceMoves(position, &moves, ROOK, turn, target);
+		PositionGeneratePieceMoves(position, &moves, QUEEN, turn, target);
+	}
 
 	return moves;
 }
@@ -1438,7 +1460,6 @@ int StaticExchangeEvaluation(Position *pos, U16 move, Color turn) {
 	scores[0] = get_piece_value(PositionGetPiece(pos, sqr));
 	// undefended
 	PieceType pt = PositionGetPiece(pos, from_sqr(move));
-	//attackers[!turn] = attackers_to_col(&pos, sqr, occupancy, !turn);
 	// This is the piece currently on the square
 	do {
 		scores_index++;

@@ -61,7 +61,7 @@ static inline void TT_SetType(TT_Entry *tt, NodeType type) {
 	tt->flags |= (int)type;
 }
 
-static inline TT_Entry CreateTTEntry(U64 hash, U16 move, int eval, U8 depth, int static_eval, NodeType type, int gen) {
+static inline TT_Entry CreateTTEntry(U64 hash, U16 move, int eval, U8 depth, NodeType type) {
 	TT_Entry res;
 	res.key = (U32)(hash >> 32);
 	res.move = move;
@@ -70,7 +70,6 @@ static inline TT_Entry CreateTTEntry(U64 hash, U16 move, int eval, U8 depth, int
 	// res.static_eval = static_eval;
 	res.flags = 0;
 	TT_SetType(&res, type);
-	TT_SetNodeGen(&res, gen);
 	return res;
 }
 

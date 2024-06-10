@@ -122,7 +122,7 @@ void SearchSystemInit() {
 
 static int gs;
 int giganum=0;
-void IterativeDeepSearch(U32 white_time_ms, U32 black_time_ms, U32 white_increment_ms, U32 black_increment_ms, int fixed_movetime) {
+void IterativeDeepSearch(U32 white_time_ms, U32 black_time_ms, U32 white_increment_ms, U32 black_increment_ms, int fixed_movetime, int n_search_depth) {
     int eval=INF;
     int depth;
     stopped = 0;
@@ -140,12 +140,6 @@ void IterativeDeepSearch(U32 white_time_ms, U32 black_time_ms, U32 white_increme
     depth=1;
 
     // reset data structures at the end, so we don't need to wait on the memset for each actual move
-    memset(killer_moves, 0, 256 * 3 * sizeof(U16));
-    memset(history_moves, 0, 2 * 7 * 64 * sizeof(int));
-    // memset(pv_array, 0, 256 * sizeof(U16));
-    // memset(pv_table, 0, 256 * 256 * sizeof(U16));
-    // memset(pv_length, 0, 256 * sizeof(int));
-
     TT_Entry *tte = TT_GetEntry(pos.st->hash);
     double time_left, time_left_after_move;
     double increment=0;
@@ -166,7 +160,7 @@ void IterativeDeepSearch(U32 white_time_ms, U32 black_time_ms, U32 white_increme
     }
 
 
-    int target_depth = 60;
+    int target_depth = n_search_depth == 0 ? 60 : n_search_depth;
     int alpha = -INF;
     int beta = INF;
     start = clock();
@@ -219,34 +213,11 @@ void IterativeDeepSearch(U32 white_time_ms, U32 black_time_ms, U32 white_increme
             printf("score cp %d ",print_eval);
         }
         printf("nodes %d", total_searched);
-        // trace pv
-        // TT_Entry *tte = TT_GetEntry(pos.st->hash);
-        // int len=0;
-        // U64 hashes[128];
-        // const U64 start_hash = pos.st->hash;
-        // while (tte && TT_IsPvNode(tte)) {
-        //  assert(tte->key == pos.st->hash);
-        //  output_move_str(tte->move);
-        //  PositionMakeMove(&pos, tte->move);
-        //  hashes[len] = pos.st->hash;
-        //  tte = TT_GetEntry(pos.st->hash);
-        //  len++;
-        //  ply++;
-        //  printf(" ");
-        // }
-        // while (len--) {
-        //  assert(hashes[len] == pos.st->hash);
-        //  PositionUnmakeMove(&pos);
-        //  ply--;
-        // }
-        // assert(start_hash == pos.st->hash);
+
         TT_Entry *n_entry = TT_GetEntry(pos.st->hash);
-        assert(hash == pos.st->hash);
         assert(n_entry != NULL);
         assert(n_entry->key == (pos.st->hash>>32));
-        //if (tte) {
-            //assert(n_entry - tte < 5);
-        //}
+
         tte = n_entry;
 
         Position iter_pos = pos;
@@ -255,28 +226,6 @@ void IterativeDeepSearch(U32 white_time_ms, U32 black_time_ms, U32 white_increme
             int mate_in = ((eval >= INF_FLOOR ? INF : -INF) - eval)/2;
             target_depth = mate_in;
             continue;
-            /*
-            printf("Found mate in %d\n", mate_in);
-            for (int i=0; i<mate_in; i++) {
-                if (tte == NULL) {
-                    printf(" Can't find mate!!!!\n");
-                    break;
-                }
-                if (tte->move == MOVE_NONE || tte->move == MOVE_NULL) {
-                    printf(" Can't finish mate afte rmove %d!!!", i);
-                    break;
-                }
-                output_move_str(tte->move);
-                PositionMakeMove(&iter_pos,tte->move);
-                ply++;
-                tte = TT_GetEntry(iter_pos.st->hash);
-                printf(" ");
-            }
-            printf("\n");
-            ply = o_ply;
-
-            break;
-            */
         }
 
         printf (" pv");
@@ -323,7 +272,10 @@ void IterativeDeepSearch(U32 white_time_ms, U32 black_time_ms, U32 white_increme
             }
         }
     }
-    
+
+    memset(killer_moves, 0, 256 * 3 * sizeof(U16));
+    memset(history_moves, 0, 2 * 7 * 64 * sizeof(int));
+
     tte = TT_GetEntry(pos.st->hash);
     assert(TT_GetNodeType(tte) == BOUND_EXACT);
     printf("\n");
@@ -336,26 +288,15 @@ void IterativeDeepSearch(U32 white_time_ms, U32 black_time_ms, U32 white_increme
     double time_used_total = ((double) (end - start)) / CLOCKS_PER_SEC;
     printf("Searched %d nodes in %f seconds\n", total_searched, time_used_total);
     printf("Evaluated %d positions\n", evaluated_positions);
-    //printf("Reached depth %d\n", depth);
+
     TT_DebugOutput();
     printf("Best move has eval: %d\n", pos.turn == WHITE ? eval : -eval);
     printf("Missed windows: %d\n", missed_windows);
     printf("Transpositions: %d\n", transpositions);
-    // } else {
-    //BestMoveOutput(tte->move);
-    //assert(tte->move == pv_table[0][0]);
-    //}
+
     if (!tte) {
         printf("Something not good has happened!\n");
     }
-
-    // if (tte->move != pv_table[0][0]) {
-    //  printf("Mismatch! TT move: ");
-    //  output_move_str(tte->move);
-    //  printf("    pv move: ");
-    //  output_move_str(pv_table[0][0]);
-    //  printf("\n");
-    // }
 }
 
 
@@ -476,15 +417,17 @@ static inline void GenerateMoveScores(Moves *moves, move_order_node *scores, U16
     // }
 }
 
-static void GenerateCaptureScores(Moves* moves, move_order_node *scores, U16 prev_best) {
+static void GenerateThreatScores(Moves* moves, move_order_node *scores, U16 prev_best) {
     for (int ind=0; ind<moves->count; ind++) {
         U16 move = moves->moves[ind];
         scores[ind].move = moves->moves[ind];
         if (move == prev_best) {
-            scores[ind].score = 20000;
+            scores[ind].score = 50000;
         } else {
-            //score = StaticExchangeEvaluation(&pos, move, pos.turn);
+            // scores[ind].score = StaticExchangeEvaluation(&pos, move, pos.turn);
             scores[ind].score = MVV_LVA[PositionGetPiece(&pos, to_sqr(move))][PositionGetPiece(&pos, from_sqr(move))];
+        // } else {
+            // scores[ind].score = 0;
         }
     }
 
@@ -542,72 +485,74 @@ static inline int read_hash_entry(TT_Entry *previous_results, int *alpha, int *b
 
 
 static inline int Quiescence(int alpha, int beta, int depth) {
-    int best_eval;
-    int stand_pat=-INF;
+    int best_eval = -INF;
+    int stand_pat = EVAL_NONE;
     U16 best_move = MOVE_NONE;
 
     if (IsDeadDraw(&pos) || IsRepitition(&pos,2)) {
         return 0;
     }
 
-    TT_Entry *tte = TT_GetEntry(pos.st->hash);
-    if (tte) {
-        NodeType type = TT_GetNodeType(tte);
-        if (type == BOUND_EXACT) {
-            return tte->eval;
-        } else if (type == BOUND_LOWER) {
-            if (tte->eval >= beta) {
-                return tte->eval;
-            } if (tte->eval > alpha) {
-                alpha = tte->eval;
-            }
-            best_eval = tte->eval;
-        } else if (type == BOUND_UPPER) {
-            if (tte->eval < alpha) {
-                return tte->eval;
-            }
+    // TT_Entry *tte = TT_GetEntry(pos.st->hash);
+    // if (tte) {
+    //     NodeType type = TT_GetNodeType(tte);
+    //     if (type == BOUND_EXACT) {
+    //         return tte->eval;
+    //     } else if (type == BOUND_LOWER) {
+    //         if (tte->eval >= beta) {
+    //             return tte->eval;
+    //         } if (tte->eval > alpha) {
+    //             alpha = tte->eval;
+    //             stand_pat = tte->eval;
+    //             if (stand_pat >= beta) {
+    //                 return stand_pat;
+    //             }
+    //         }
+    //         best_move = tte->move;
+    //         best_eval = stand_pat;
+    //     } else if (type == BOUND_UPPER) {
+    //         if (tte->eval < alpha) {
+    //             return alpha;
+    //         }
+    //     }
+    // }
+
+    if (pos.st->is_check == 0) {
+        if (stand_pat == EVAL_NONE) {
+            stand_pat = FlatEvaluate(&pos);
+        }
+        best_eval = stand_pat;
+        if (stand_pat >= beta) {
+            return beta;
+        } if (stand_pat > alpha) {
+            alpha = stand_pat;
         }
     }
-    if (pos.st->is_check) {
-        best_eval = -INF;
-    } else {
-        if (pos.st->static_eval == EVAL_NONE) {
-            pos.st->static_eval = FlatEvaluate(&pos);
-        }
-        best_eval = pos.st->static_eval;
 
-        if (best_eval >= beta) {
-            return best_eval;
-        } if (best_eval > alpha) {
-            alpha = best_eval;
-        }
-    }
-
-    // 8 or 10?
-    if (depth > 10) {
-        return best_eval;
-    }
-    stand_pat = best_eval;
-
-    Moves moves = PositionGenerateMoves(&pos, pos.turn, MOVE_TYPE_CAPTURE);
     move_order_node move_scores[218];
-    if (pos.st->is_check) {
+    Moves moves;
+    if (pos.st->is_check==0) {
+        moves = PositionGenerateMoves(&pos, pos.turn, MOVE_TYPE_CAPTURE);
+        GenerateThreatScores(&moves,move_scores,best_move);
+    } else {
+        // if (depth > 8) {
+        //     return stand_pat != EVAL_NONE ? stand_pat : FlatEvaluate(&pos);
+        // }
+        moves = PositionGenerateMoves(&pos, pos.turn, MOVE_TYPE_EVASION);
         if (moves.count == 0) {
             return eval_mated_in(ply);
         }
         GenerateMoveScores(&moves,move_scores,best_move);
-    } else {
-        GenerateCaptureScores(&moves,move_scores,best_move);
     }
+
+    
     for (int ind=0; ind<moves.count; ind++) {
         U16 move = SelectSort(ind,&moves,move_scores);
-        // if negative static eval, don't bother
-        // CONSIDER DELETING THIS
-        if (pos.st->is_check == 0) {
-            if (stand_pat + StaticExchangeEvaluation(&pos, move, pos.turn) < alpha) {
-                continue;
-            }
+        // if (pos.st->is_check == 0) {
+        if (StaticExchangeEvaluation(&pos, move, pos.turn) < 0) {
+            continue;
         }
+        // }
 
         PositionMakeMove(&pos, move);
         ply++;
@@ -617,7 +562,6 @@ static inline int Quiescence(int alpha, int beta, int depth) {
         if (eval > best_eval) {
             best_eval = eval;
             if (eval > alpha) {
-                best_move = move;
                 alpha = eval;
                 if (eval >= beta) {
                     break;
@@ -786,11 +730,12 @@ static inline int Search(int alpha, int beta, int depth) {
             score=0;
         } else {
             // best move not found yet
-            if (ind < (gs == ENDGAME ? 6 : 3)) {
+            int full_search_node_count = (gs == ENDGAME ? 6 : 4);
+            if (ind < full_search_node_count && best_eval < alpha) {
                 score = -Search(-beta,-alpha,new_depth);
             } else {
                 // Zero window search
-                if (depth >= LMR_REDUCTION_LIMIT && ind >= LMR_FULL_DEPTH_MOVES && pos.st->is_check == 0) {
+                if (depth >= LMR_REDUCTION_LIMIT && ind >= full_search_node_count+LMR_FULL_DEPTH_MOVES && pos.st->is_check == 0) {
                     // reduced depth zws
                     int r = 1;
                     if (!was_capture && history_moves[!pos.turn][move_piece][to_sqr(move)] > 400) {
@@ -850,7 +795,7 @@ static inline int Search(int alpha, int beta, int depth) {
     if (storePV || best_eval >= beta) {
         TT_Entry new_entry;
         NodeType type = storePV ? BOUND_EXACT : best_eval >= beta ? BOUND_LOWER : BOUND_UPPER;
-        new_entry = CreateTTEntry(pos.st->hash, best_move, best_eval, (U8)depth, pos.st->static_eval, type, search_depth);
+        new_entry = CreateTTEntry(pos.st->hash, best_move, best_eval, (U8)depth, type);
         TT_SetEntry(new_entry,pos.st->hash);
     }
     return best_eval;

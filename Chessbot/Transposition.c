@@ -52,10 +52,6 @@ void TranspositionTableInit() {
     printf("Pawn hash table size: %lld Mb\n", ttp_size/1000000);
     printf("Entries in pawn hash table: %lld\n", TTP_SIZE);
     printf("Sizeof TTP_Entry: %llu\n", (long long unsigned int)sizeof(TTP_Entry));
-
-
-	TT_Entry test_entry = CreateTTEntry(0ULL, MOVE_NONE, EVAL_NONE, DEPTH_NONE, DONT_EXIST, EVAL_NONE, 1);
-	printf("Test entry is pv: %d\n", TT_GetNodeType(&test_entry) == BOUND_EXACT);
 }
 
 void TranspositionTableTerminate() {
@@ -81,31 +77,6 @@ void TT_SetEntry(TT_Entry tte, U64 hash) {
 		}
 		iter++;
 	}
-	// cnt = cluster_size;
-	// iter=entry;
-	// while (cnt--) {
-	// 	// pv only and depth only
-	// 	if (iter->key == 0 || tte.depth >= iter->depth) {
-	// 		// if ((pvNode && (tte.depth >= iter->depth || TT_GetNodeType(iter) != BOUND_EXACT)) || (TT_GetNodeType(iter) != BOUND_EXACT && tte.depth >= iter->depth)) {
-	// 		entry = iter;
-	// 		goto save;
-	// 		// }
-	// 	}
-	// 	// if (TT_GetNodeType(iter) == BOUND_EXACT) {
-	// 	// 	iter++;
-	// 	// 	continue;
-	// 	// }
-
-	// 	// if (iter->eval == EVAL_NONE || (iter->move == MOVE_NONE || iter->move == MOVE_NULL)) {
-	// 	// 	entry = iter;
-	// 	// 	goto save;
-	// 	// }
-	// 	// if (tte.depth >= iter->depth) {
-	// 	// 	entry = iter;
-	// 	// 	goto save;
-	// 	// }
-	// 	iter++;
-	// }
 	store_collisions++;
 	return;
 	// if (tte.eval == EVAL_NONE) {
