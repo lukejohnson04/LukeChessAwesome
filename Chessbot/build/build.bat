@@ -1,6 +1,6 @@
 @echo off
 pushd "B:\dev\Chessbot\Chessbot\build"
-set DebugCompilerFlags= /Zo /EHa /Z7 /FC /F4194304 /DDEBUG /DNDEBUG_EVAL
+set DebugCompilerFlags= /Zo /EHa /Z7 /FC /F4194304 /DDEBUG /DNDEBUG_EVAL /DPROFILE_EVAL
 set ReleaseCompilerFlags= /O2 /DNDEBUG /Gr /Oi
 set CommonCompilerFlags= %ReleaseCompilerFlags% /std:c++17 /WX /W4 /wd4201 /wd4100 /wd4189 /wd4505 /wd4127 /wd4996
 set LinkerFlags= -incremental:no winmm.lib user32.lib gdi32.lib

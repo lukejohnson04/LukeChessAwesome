@@ -26,7 +26,7 @@ struct TT_Entry {
 	U8 flags;
 };
 struct TTP_Entry {
-	U64 key;
+	U32 key;
 	int eval;
 };
 #pragma pack()
@@ -83,7 +83,7 @@ TT_Entry *TT_GetEntry(U64 hash);
 
 
 // Pawn hash table
-#define TRANS_PAWN_BITS 25
+#define TRANS_PAWN_BITS 26
 #define TTP_SIZE ((1ULL << TRANS_PAWN_BITS))
 static const U64 pawn_bb_mask = ((1ULL << TRANS_PAWN_BITS)) - 1;
 

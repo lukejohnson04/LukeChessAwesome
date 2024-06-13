@@ -325,7 +325,7 @@ int main() {
                 PositionLoadFen(&debug_position, it);
                 while (*it != 'm' && *it != '\n' && *it != '\0') {
                     it++;
-                } 
+                }
             } else {
                 debug_position = *GetSearchPosition();
             }

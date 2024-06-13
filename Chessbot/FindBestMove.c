@@ -731,11 +731,11 @@ static inline int Search(int alpha, int beta, int depth) {
         } else {
             // best move not found yet
             int full_search_node_count = (gs == ENDGAME ? 6 : 4);
-            if (ind < full_search_node_count && best_eval < alpha) {
+            if (ind < full_search_node_count) {
                 score = -Search(-beta,-alpha,new_depth);
             } else {
                 // Zero window search
-                if (depth >= LMR_REDUCTION_LIMIT && ind >= full_search_node_count+LMR_FULL_DEPTH_MOVES && pos.st->is_check == 0) {
+                if (depth >= LMR_REDUCTION_LIMIT && ind >= LMR_FULL_DEPTH_MOVES && pos.st->is_check == 0) {
                     // reduced depth zws
                     int r = 1;
                     if (!was_capture && history_moves[!pos.turn][move_piece][to_sqr(move)] > 400) {
@@ -744,10 +744,10 @@ static inline int Search(int alpha, int beta, int depth) {
                     r += zwSearch;
                     score = -Search(-alpha-1,-alpha,new_depth-r);
                 } else {
-                    score = -Search(-alpha-1,-alpha,new_depth-1);
+                    score = alpha+1;
                 }
                 if (score > alpha) {
-                    score = -Search(-beta,-alpha,new_depth-1);
+                    score = -Search(-alpha-1,-alpha,new_depth);
                     if (score > alpha) {
                         score = -Search(-beta,-alpha,new_depth);
                     }

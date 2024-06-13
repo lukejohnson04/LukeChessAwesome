@@ -127,7 +127,8 @@ TT_Entry *TT_GetEntry(U64 hash) {
 
 
 TTP_Entry *TTP_GetEntry(U64 hash) {
-	TTP_Entry *prev = &ttp[hash & pawn_bb_mask];
+	U64 key = hash & pawn_bb_mask;
+	TTP_Entry *prev = &ttp[key];
 	pawn_retrievals++;
 	if (prev->key == hash) {
 		return prev;
@@ -140,7 +141,7 @@ TTP_Entry *TTP_GetEntry(U64 hash) {
 
 void TTP_SetEntry(U64 hash, int eval) {
 	TTP_Entry n_entry;
-	n_entry.key = hash;
+	n_entry.key = (U32)(hash >> 32);
 	n_entry.eval = eval;
 	ttp[hash & pawn_bb_mask] = n_entry;
 }
