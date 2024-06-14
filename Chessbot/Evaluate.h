@@ -11,6 +11,7 @@
 #define ENDGAME 2
 
 extern int evaluated_positions;
+extern int pawn_transpositions;
 
 static const int piece_values[PIECE_COUNT] = {
 	0,

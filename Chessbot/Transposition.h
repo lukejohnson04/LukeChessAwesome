@@ -87,7 +87,7 @@ TT_Entry *TT_GetEntry(U64 hash);
 #define TTP_SIZE ((1ULL << TRANS_PAWN_BITS))
 static const U64 pawn_bb_mask = ((1ULL << TRANS_PAWN_BITS)) - 1;
 
-
+extern int pawn_retrievals;
 TTP_Entry *TTP_GetEntry(U64 hash);
 void TTP_SetEntry(U64 hash, int eval);
 

@@ -3,7 +3,7 @@
 #include <stdlib.h>
 #include <time.h>
 #include "xoshiro256plusplus.h"
-
+#include <assert.h>
 
 // reminder: need to subtract 1 when indexing because we don't
 // need random hashing for ANY piece type
@@ -92,6 +92,7 @@ U64 ZHashGetRand(PieceType pt, Color color, U16 sqr) {
 	if (pt == ANY) {
 		printf("CRITICAL ERROR!!!!!");
 		printf(" Piece %d of %d to %d is an illegal move!\n", pt, color, sqr);
+		// assert(1==0);
 		return 0ULL;
 	}
 #endif

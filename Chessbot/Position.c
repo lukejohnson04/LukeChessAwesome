@@ -147,17 +147,20 @@ static inline void MovePiece(Position* pos, U16 from, U16 to) {
 	Color color = PositionGetColor(pos, from);
 	PieceType pt = PositionGetPiece(pos, from);
 	U64 move_bb = (square_bb(from) | square_bb(to));
+#ifdef DEBUG
+	if (pt == ANY) {
+		printf("ERROR!99999\n");
+		DebugOutputPosition(pos);
+		output_move_str(pos->st->last_move);
+		printf("\nFrom %d to %d\n",from,to);
+	}
+#endif
 	pos->pieceBB[pt] ^= move_bb;
 	pos->pieceBB[ANY] ^= move_bb;
 	pos->colorBB[color] ^= move_bb;
 	pos->board[from] = ANY;
 	pos->board[to] = (char)(pt | (color << 4));
 	// update hash
-#ifdef DEBUG
-	if (pt == ANY) {
-		printf("ERROR!99999\n");
-	}
-#endif
 	if (pt == PAWN) {
 		pos->st->hash_pawns ^= ZHashGetRand(PAWN, color, from);
 		pos->st->hash_pawns ^= ZHashGetRand(PAWN, color, to);

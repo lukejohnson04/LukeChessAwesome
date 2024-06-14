@@ -7,6 +7,12 @@
 #include <time.h>
 #include <ctype.h>
 
+#if defined(_WIN32) || defined(_WIN64)
+#include <windows.h>
+#endif
+
+
+
 #include "Evaluate.h"
 #include "c_array.h"
 #include "Position.h"
@@ -27,9 +33,6 @@
   ((byte) & 0x04 ? '1' : '0'), \
   ((byte) & 0x02 ? '1' : '0'), \
   ((byte) & 0x01 ? '1' : '0') 
-
-
-
 
 static void processUCI(void);
 static void processIsReady(void);
@@ -73,10 +76,6 @@ void ReadMoves(Position *position, char* data) {
         U16 to_row = -(it[3] - '8');
         U16 to = to_row * 8 + to_col;
 
-        //printf("%d %d to %d %d", from_col, from_row, to_col, to_row);
-        //moves[move_count++] = move;
-
-        //PositionMakeMove(&pos, CreateMove(from,to));
         U16 move = CreateMove(from, to);
         if (it[4] == 'q' || it[4] == 'n' || it[4] == 'b' || it[4] == 'r') {
             // knight letter is n or k?
@@ -113,8 +112,6 @@ void ReadMoves(Position *position, char* data) {
         }
         it += 5;
     }
-    //DebugOutputBB(position.blockers_for_king[WHITE]);
-    //DebugOutputBB(position.blockers_for_king[BLACK]);
 }
 
 inline char debug_lsb(U64 bb) {
@@ -152,11 +149,6 @@ void debug(Position *position) {
     AddMove(&moves, CreateMove(e7, e5));
     AddMove(&moves, CreateMove(g8, f6));
     hash_test_move_sequence(position, moves);
-}
-
-
-inline void go(U32 white_time_ms, U32 black_time_ms, U32 white_increment_ms, U32 black_increment_ms, int fixed_movetime, int search_depth) {
-    IterativeDeepSearch(white_time_ms, black_time_ms, white_increment_ms, black_increment_ms, fixed_movetime, search_depth);
 }
 
 void static_evaluate(Position *position) {
@@ -278,8 +270,10 @@ int main() {
                 }
             }
         begin_search:
-            go(white_time_ms, black_time_ms, white_increment_ms, black_increment_ms, fixed_movetime, search_depth);
+            start_search_threads(white_time_ms, black_time_ms, white_increment_ms, black_increment_ms, fixed_movetime, search_depth);
             fflush(stdout);
+        } else if (strncmp(it, "stop", 4) == 0) {
+            stop_search_threads();
         } else if (strncmp(it, "staticeval", 10) == 0) {
             it += 11;
             U16 from_col = it[0] - 'a';
@@ -369,17 +363,6 @@ int main() {
             if (fen_num) {
                 PositionLoadFen(GetSearchPosition(), fens[fen_num]);
             }
-            // PositionMakeMove(&position, CreateMove(e2, e4));
-            // PositionMakeMove(&position, CreateMove(a7, a6));
-            // PositionMakeMove(&position, CreateMove(f1, b5));
-            // PositionMakeMove(&position, CreateMove(b4, b1));
-            // PositionMakeMove(&position, CreateMove(f4, f3));
-            // PositionMakeMove(&position, CreateMove(a5, b4));
-            // PositionMakeMove(&position, CreateMove(c4,c5));
-            // PositionMakeMove(&position, CreateMove(b2,b1) | PROMOTION | PROMOTE_QUEEN);
-            // PositionMakeMove(&position, CreateMove(d1,c2));
-            // PositionMakeMove(&position, CreateMove(a3,e3));
-            
             int divide = 1;
             if (divide) {
                 U64 total = 0ULL;

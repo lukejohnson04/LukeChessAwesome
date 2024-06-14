@@ -9,8 +9,7 @@ static int retrievals=0;
 static int retrieval_collisions=0;
 static int hash_saves=0;
 static int hash_entries=0;
-
-static int pawn_retrievals=0;
+int pawn_retrievals=0;
 static int pawn_hash_collisions=0;
 static int pawn_hits=0;
 
@@ -77,13 +76,14 @@ void TT_SetEntry(TT_Entry tte, U64 hash) {
 		}
 		iter++;
 	}
+#ifdef DEBUG
 	store_collisions++;
+#endif
 	return;
-	// if (tte.eval == EVAL_NONE) {
-	// 	return;
-	// }
 save:
+#ifdef DEBUG
 	hash_saves++;
+#endif
 	*entry = tte;
 }
 
@@ -96,46 +96,35 @@ TT_Entry *TT_GetEntry(U64 hash) {
 
 	while (cnt--) {
 		if (prev->key == stored_hash) {
+		#ifdef DEBUG
 			retrievals++;
+		#endif
 			return prev;
 		} else if (prev->key == 0) {
 			return NULL;
 		}
 		prev++;
 	}
+#ifdef DEBUG
 	retrieval_collisions++;
+#endif
 	return NULL;
 }
-
-// int TT_PositionSeenBefore(U64 hash) {
-// 	U64 key = hash & bb_mask;
-// 	int cnt=cluster_size;
-// 	TT_Entry *prev=&tt[key];
-// 	int found=0;
-// 	while (cnt--) {
-// 		if (prev->key == hash) {
-// 			return 1;
-// 		}
-// 		prev++;
-// 	}
-// 	if (tt[key].key != 0) {
-// 		retrieval_collisions++;
-// 	}
-//     return 0;
-// }
-
-
 
 TTP_Entry *TTP_GetEntry(U64 hash) {
 	U64 key = hash & pawn_bb_mask;
 	TTP_Entry *prev = &ttp[key];
+#ifdef DEBUG
 	pawn_retrievals++;
-	if (prev->key == hash) {
+#endif
+	if (prev->key == (hash >> 32)) {
 		return prev;
-	}
+	}	
+#ifdef DEBUG
 	if (prev->key != 0) {
 		pawn_hash_collisions++;
 	}
+#endif
     return NULL;
 }
 
