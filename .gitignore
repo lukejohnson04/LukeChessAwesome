@@ -8,3 +8,4 @@ callgrind.out.*
 /.vs
 /.vscode
 cloc-1.98.exe
+Chessbot/build/.vs
