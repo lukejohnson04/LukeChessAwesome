@@ -44,33 +44,31 @@ typedef struct {
 } PositionState;
 
 
-static inline PositionState MakeState() {
-	PositionState st;
-	memset(&st, 0, sizeof(PositionState));
-	st.static_eval = EVAL_NONE;
-	return st;
+static inline void MakeState(PositionState *st) {
+	memset(st, 0, sizeof(PositionState));
+	st->static_eval = EVAL_NONE;
 }
 
 
 
 typedef struct {
+	U8 board[64];
 
 	U64 pieceBB[7];
 	U64 colorBB[2];
+	U8 piece_count[8*2];
+	int piece_count_total;
 	
 	U16 king_squares[2];
 	Color turn;
 	
-	U8 board[64];
 	PositionState states[512];
 	PositionState* st;
 
 	U16 halfmove_clock;
 	U16 fullmove_counter;
 
-	U8 piece_count[8*2];
 	int ply;
-	int piece_count_total;
 } Position;
 
 
@@ -96,7 +94,7 @@ static inline int IsRepititionWithinSearch(Position *position, int start_ply) {
 	return 0;
 }
 
-
+void RecalculateControlSquares(Position *pos);
 U64 PositionGetControlBB(Position *position, Color turn);
 
 U64 Pieces(Position *position, PieceType pt, Color color);
@@ -111,7 +109,7 @@ void PositionSystemInit();
 void PositionInit(Position* pos);
 void PositionInitStartPos(Position* pos);
 void PositionLoadFen(Position* pos, const char* fen);
-
+U64 PositionCalculateHashAfterMove(Position *pos, U16 move);
 
 void GenerateKnightMoves(Position* position, U16 piece_pos, Color turn, Moves* moves);
 

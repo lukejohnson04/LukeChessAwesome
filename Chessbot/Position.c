@@ -323,7 +323,7 @@ void PositionInit(Position* pos) {
 	pos->king_squares[1] = 0;
 
 	pos->st = pos->states;
-	*pos->st = MakeState();
+	MakeState(pos->st);
 	pos->st->castling_rights = WHITE_CASTLE_KINGSIDE | WHITE_CASTLE_QUEENSIDE | BLACK_CASTLE_KINGSIDE | BLACK_CASTLE_QUEENSIDE;
 	pos->ply=0;
 }
@@ -426,7 +426,7 @@ static inline U64 CalculateControlSquares(Position *pos, Color color) {
 	U64 res = 0ULL;
 	const U64 color_bb = pos->colorBB[color];
 	const U64 pawns = pos->pieceBB[PAWN] & color_bb;
-	U64 pieces = color_bb ^ pawns;
+	U64 pieces = color_bb & (~pos->pieceBB[PAWN]);
 	while (pieces) {
 		U16 square = pop_lsb(&pieces);
 		PieceType pt = PositionGetPiece(pos, square);
@@ -466,20 +466,20 @@ void RecalculateControlSquares(Position *pos) {
 	const U64 white_pawns = pawns & pos->colorBB[WHITE];
 	const U64 black_pawns = pawns & pos->colorBB[BLACK];
 	// control
-	pos->st->control[WHITE] |= ((white_pawns >> 8) & not_a_file) >> 1;
-	pos->st->control[WHITE] |= ((white_pawns >> 8) & not_h_file) << 1;
-	pos->st->control[BLACK] |= ((black_pawns << 8) & not_a_file) >> 1;
-	pos->st->control[BLACK] |= ((black_pawns << 8) & not_h_file) << 1;
+	pos->st->control[WHITE] |= ((white_pawns & not_a_file) >> 9);
+	pos->st->control[WHITE] |= ((white_pawns & not_h_file) >> 7);
+	pos->st->control[BLACK] |= ((black_pawns & not_a_file) << 7);
+	pos->st->control[BLACK] |= ((black_pawns & not_h_file) << 9);
 	pos->st->flag_generated_control[WHITE] = 1;
 	pos->st->flag_generated_control[BLACK] = 1;
 }
 
 
-static inline void NegateCastling(PositionState *state, Color color) {
+static inline void NegateCastling(int *castling_rights, Color color) {
 	if (color == WHITE) {
-		state->castling_rights &= ~(WHITE_CASTLE_KINGSIDE | WHITE_CASTLE_QUEENSIDE);
+		*castling_rights &= ~(WHITE_CASTLE_KINGSIDE | WHITE_CASTLE_QUEENSIDE);
 	} else {
-		state->castling_rights &= ~(BLACK_CASTLE_KINGSIDE | BLACK_CASTLE_QUEENSIDE);
+		*castling_rights &= ~(BLACK_CASTLE_KINGSIDE | BLACK_CASTLE_QUEENSIDE);
 	}
 }
 
@@ -539,13 +539,99 @@ void PositionUnmakeNullMove(Position* pos) {
 	// }
 }
 
+U64 PositionCalculateHashAfterMove(Position *pos, U16 move) {
+	U64 hash = pos->st->hash;
+	Color color = pos->turn;
+	U16 prev_ep_square = pos->st->en_passant_square;
+	U16 special_type = get_special_type(move);
+	U16 from = from_sqr(move);
+	U16 to = to_sqr(move);
+	PieceType pt = PositionGetPiece(pos,from);
+	int castling_rights = pos->st->castling_rights;
+
+	if (prev_ep_square) {
+		hash ^= ZHashGetRandEnPassant(prev_ep_square % 8);
+	}
+
+	hash ^= ZHashGetRandCastle(castling_rights);
+	if ((castling_rights & WHITE_CASTLE_KINGSIDE) && (from == h1 || to == h1 || from == e1)) {
+		castling_rights ^= WHITE_CASTLE_KINGSIDE;
+	} if ((castling_rights & BLACK_CASTLE_KINGSIDE) && (from == h8 || to == h8 || from == e8)) {
+		castling_rights ^= BLACK_CASTLE_KINGSIDE;
+	} if ((castling_rights & WHITE_CASTLE_QUEENSIDE) && (from == a1 || to == a1 || from == e1)) {
+		castling_rights ^= WHITE_CASTLE_QUEENSIDE;
+	} if ((castling_rights & BLACK_CASTLE_QUEENSIDE) && (from == a8 || to == a8 || from == e8)) {
+		castling_rights ^= BLACK_CASTLE_QUEENSIDE;
+	}
+
+	if (special_type == EN_PASSANT) {
+		U16 capture_sqr = prev_ep_square;
+		if (color == WHITE) {
+			capture_sqr += 8;
+		} else {
+			capture_sqr -= 8;
+		}
+		hash ^= ZHashGetRand(PAWN, !color, capture_sqr);
+	} else {
+		if (pos->board[to] != ANY) {
+			PieceType captured_pt = PositionGetPiece(pos, to);
+			hash ^= ZHashGetRand(captured_pt, !color, to);
+		}
+	}
+	if (special_type == CASTLING) {
+		if (to % 8 == 6) {
+			hash ^= ZHashGetRand(ROOK, color, to+1);
+			hash ^= ZHashGetRand(ROOK, color, to-1);
+		} else {
+			hash ^= ZHashGetRand(ROOK, color, to-2);
+			hash ^= ZHashGetRand(ROOK, color, to+1);
+		}
+		NegateCastling(&castling_rights,color);
+	}
+	if (special_type == PROMOTION) {
+		// just make sure these work later cuz they dont now lol
+		U16 promotion_type = get_promotion_type(move);
+		hash ^= ZHashGetRand(PAWN, color, from);
+		// change these to put piece
+		PieceType new_pt = ANY;
+		if (promotion_type == PROMOTE_QUEEN) {
+			new_pt = QUEEN;
+		} else if (promotion_type == PROMOTE_KNIGHT) {
+			new_pt = KNIGHT;
+		} else if (promotion_type == PROMOTE_BISHOP) {
+			new_pt = BISHOP;
+		} else if (promotion_type == PROMOTE_ROOK) {
+			new_pt = ROOK;
+		}
+		hash ^= ZHashGetRand(new_pt, color, to);
+	} else {
+		hash ^= ZHashGetRand(pt, color, from);
+		hash ^= ZHashGetRand(pt, color, to);
+		if (special_type == SPECIAL_TYPE_NONE) {
+			// en passant square
+			if (pt == PAWN) {
+				if (abs(from - to) == 16) {
+					U16 sqr = to + (color == WHITE ? 8 : -8);
+					hash ^= ZHashGetRandEnPassant(sqr % 8);
+				}
+			} else if (pt == KING) {
+				NegateCastling(&castling_rights, color);
+			}
+		}
+	}
+	hash ^= ZHashGetRandTurn();
+	hash ^= ZHashGetRandCastle(castling_rights);
+	return hash;
+}
+// TODO: test this hash calculation
+
 void PositionMakeMove(Position* pos, U16 move) {
 	U16 from = from_sqr(move);
 	U16 to = to_sqr(move);
 	U16 special_type = get_special_type(move);
 
 	pos->st++;
-	*pos->st = MakeState();
+	MakeState(pos->st);
 	// copy old hash over as a starting point
 	pos->st->hash = 		(pos->st-1)->hash;
 	pos->st->hash_pawns = 	(pos->st-1)->hash_pawns;
@@ -582,6 +668,7 @@ void PositionMakeMove(Position* pos, U16 move) {
 	if (special_type == EN_PASSANT) {
 
 		U16 capture_sqr = prev_ep_square;
+		// ... can't this be computer when ep square is made???
 		if (color == WHITE) {
 			capture_sqr += 8;
 		} else {
@@ -608,7 +695,7 @@ void PositionMakeMove(Position* pos, U16 move) {
 			MovePiece(pos, to - 2, to + 1);
 		}
 
-		NegateCastling(pos->st, color);
+		NegateCastling(&pos->st->castling_rights, color);
 		pos->st->castled |= color == WHITE ? WHITE_CASTLED : BLACK_CASTLED;
 		pos->king_squares[color] = to;
 	}
@@ -627,9 +714,8 @@ void PositionMakeMove(Position* pos, U16 move) {
 			new_pt = BISHOP;
 		} else if (promotion_type == PROMOTE_ROOK) {
 			new_pt = ROOK;
-		} else {
-			printf("Massive error!\n");
 		}
+		assert(new_pt == QUEEN || new_pt == KNIGHT || new_pt == ROOK || new_pt == BISHOP);
 		PositionPutPiece(pos, new_pt, color, to);
 	} else {
 		MovePiece(pos, from, to);
@@ -643,7 +729,7 @@ void PositionMakeMove(Position* pos, U16 move) {
 				}
 			} else if (pt == KING) {
 				pos->king_squares[color] = to;
-				NegateCastling(pos->st, color);
+				NegateCastling(&pos->st->castling_rights, color);
 			}
 		}
 	}
@@ -945,9 +1031,6 @@ Moves PositionGenerateMoves(Position* position, Color turn, MoveType type) {
 		// for MOVE_TYPE_THREAT, this is OR'd with attack bb squares that would
 		// attack the king for each respective piece type
 	 	target = position->colorBB[!turn];
-	 	if (position->st->en_passant_square) {
-	 		set_bit(target, position->st->en_passant_square);
-	 	}
 	}
 
 
@@ -969,9 +1052,15 @@ Moves PositionGenerateMoves(Position* position, Color turn, MoveType type) {
 		PositionGeneratePieceMoves(position, &moves, ROOK, turn, target | (~position->colorBB[turn] & attacks_bb(ROOK,position->king_squares[!turn],position->pieceBB[ANY])));
 		PositionGeneratePieceMoves(position, &moves, QUEEN, turn, target | (~position->colorBB[turn] & attacks_bb(QUEEN,position->king_squares[!turn],position->pieceBB[ANY])));
 	} else { // 7r/pp1rkp1p/2np2p1/4p2n/2B1P2P/2P1BP2/PP3PR1/1K1R4 w - - 1 20
-		GeneratePawnMoves(position, turn, &moves, target);
+		U64 pawn_target = target;
+		if (position->st->en_passant_square) {
+	 		set_bit(pawn_target, position->st->en_passant_square);
+	 	}
+		GeneratePawnMoves(position, turn, &moves, pawn_target);
 		PositionRemoveIllegalMoves(position, &moves);
-		GenerateCastlingMoves(position, turn, &moves);
+		if (type != MOVE_TYPE_CAPTURE) {
+			GenerateCastlingMoves(position, turn, &moves);
+		}
 		PositionGenerateKingMoves(position, &moves, turn, target & (~controlled));
 
 		PositionGeneratePieceMoves(position, &moves, KNIGHT, turn, target);
@@ -1083,8 +1172,8 @@ inline void GeneratePawnMoves(Position* position, Color turn, Moves* moves, U64 
 		if (position->st->en_passant_square) {
 			U64 ep_capture_bb = pawns_bb & PawnControlBB[turn][position->st->en_passant_square];
 			while (ep_capture_bb) {
-				U16 to = pop_lsb(&ep_capture_bb);
-				U16 move = CreateMove(to, position->st->en_passant_square) | EN_PASSANT;
+				U16 from = pop_lsb(&ep_capture_bb);
+				U16 move = CreateMove(from, position->st->en_passant_square) | EN_PASSANT;
 				AddMove(moves, move);
 			}
 		}
@@ -1100,7 +1189,6 @@ inline void GeneratePawnMoves(Position* position, Color turn, Moves* moves, U64 
 		U64 promotions_left = ((promotions & not_a_file) >> 1) & enemies & target;
 		U64 promotions_right = ((promotions & not_h_file) << 1) & enemies & target;
 		promotions &= free_spaces & target;
-		//position->st->control[turn] |= promotions_right | promotions_left;
 		while (promotions) {
 			U16 to = pop_lsb(&promotions);
 			U16 move = CreateMove(to + (turn == WHITE ? 8 : -8), to);

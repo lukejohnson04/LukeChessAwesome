@@ -50,7 +50,7 @@ inline int IsDeadDraw(Position *pos) {
 			return 1;
 		} else if (piece_count_total == 1 && (pos->pieceBB[KNIGHT] || pos->pieceBB[BISHOP])) {
 			return 1;
-		} else if (piece_count_total == 2 && pos->piece_count[WHITE*7] == pos->piece_count[BLACK*7] && (!pos->pieceBB[QUEEN] && !pos->pieceBB[KING])) {
+		} else if (piece_count_total == 2 && pos->piece_count[WHITE*7] == pos->piece_count[BLACK*7] && (!pos->pieceBB[QUEEN] && !pos->pieceBB[ROOK])) {
 			return 1;
         }
 	}

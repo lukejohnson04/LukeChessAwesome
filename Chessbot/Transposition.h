@@ -42,16 +42,6 @@ typedef struct TTP_Entry TTP_Entry;
 // generation is stored as the global half move clock modulo some number
 
 // for now though generation is just the actual search depth from the it deep func inner loop
-
-static inline int TT_GetNodeGen(TT_Entry *tt) {
-	return (tt->flags >> 5);
-}
-
-static inline void TT_SetNodeGen(TT_Entry *tt, int gen) {
-	tt->flags &= 7;
-	tt->flags |= (gen << 3);
-}
-
 static inline NodeType TT_GetNodeType(TT_Entry *tt) {
 	return (NodeType)(tt->flags & 3);
 }
@@ -77,13 +67,11 @@ static inline TT_Entry CreateTTEntry(U64 hash, U16 move, int eval, U8 depth, Nod
 void TranspositionTableInit();
 void TranspositionTableTerminate();
 
-void TT_SetEntry(TT_Entry tte, U64 hash);
-TT_Entry *TT_GetEntry(U64 hash);
-// int TT_PositionSeenBefore(U64 hash);
-
+extern void TT_SetEntry(TT_Entry tte, U64 hash);
+extern TT_Entry *TT_GetEntry(U64 hash);
 
 // Pawn hash table
-#define TRANS_PAWN_BITS 26
+#define TRANS_PAWN_BITS 25
 #define TTP_SIZE ((1ULL << TRANS_PAWN_BITS))
 static const U64 pawn_bb_mask = ((1ULL << TRANS_PAWN_BITS)) - 1;
 

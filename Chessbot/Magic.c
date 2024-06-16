@@ -14,8 +14,8 @@ U64 rook_pseudo_attacks[64];
 
 // using plain magic bitboards, there are 512 possible
 // bishop subsets and 4096 possible rook subsets
-U64 bishop_attacks[64*512];
-U64 rook_attacks[64*4096];
+U64 bishop_attacks[64][512];
+U64 rook_attacks[64][4096];
 
 const int bishop_occupancy_table[64] = {
 	6, 5, 5, 5, 5, 5, 5, 6,
@@ -458,12 +458,12 @@ void MagicInit() {
 			// rook
 			U64 occupancy = set_occupancy(ind, rook_relevant_bits, mask_rook);
 			int magic_index = (int)((occupancy * rook_magic[sqr]) >> (64 - rook_relevant_bits));
-			rook_attacks[sqr*4096 + magic_index] = gen_attacks_rook(sqr, occupancy);
+			rook_attacks[sqr][magic_index] = gen_attacks_rook(sqr, occupancy);
 		} for (int ind = 0; ind < bishop_indices; ind++) {
 			// bishop
 			U64 occupancy = set_occupancy(ind, bishop_relevant_bits, mask_bishop);
 			int magic_index = (int)((occupancy * bishop_magic[sqr]) >> (64 - bishop_relevant_bits));
-			bishop_attacks[sqr*512 + magic_index] = gen_attacks_bishop(sqr, occupancy);
+			bishop_attacks[sqr][magic_index] = gen_attacks_bishop(sqr, occupancy);
 		}
 	}
 }
@@ -474,7 +474,7 @@ inline U64 get_bishop_attacks(U16 sqr, U64 occupancy) {
 	// remember to get the index its the occupancy
 	occupancy *= bishop_magic[sqr];
 	occupancy >>= (64 - bishop_occupancy_table[sqr]);
-	return bishop_attacks[sqr * 512 + occupancy];
+	return bishop_attacks[sqr][occupancy];
 }
 
 
@@ -484,18 +484,6 @@ inline U64 get_rook_attacks(U16 sqr, U64 occupancy) {
 	// remember to get the index its the occupancy
 	occupancy *= rook_magic[sqr];
 	occupancy >>= (64 - rook_occupancy_table[sqr]);
-	return rook_attacks[sqr * 4096 + occupancy];
+	return rook_attacks[sqr][occupancy];
 }
 
-U64 attacks_bb(PieceType pt, U16 square, U64 occupied) {
-	switch(pt) {
-	case ROOK:
-		return get_rook_attacks(square, occupied);
-	case BISHOP:
-		return get_bishop_attacks(square, occupied);
-	case QUEEN:
-		return attacks_bb(ROOK, square, occupied) | attacks_bb(BISHOP, square, occupied);
-	default:
-		return piece_attacks[pt][square];
-	}
-}

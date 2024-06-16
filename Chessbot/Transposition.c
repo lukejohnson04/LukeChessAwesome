@@ -13,6 +13,7 @@ int pawn_retrievals=0;
 static int pawn_hash_collisions=0;
 static int pawn_hits=0;
 
+
 TT_Entry *tt;
 TTP_Entry *ttp;
 
@@ -37,9 +38,13 @@ void TT_DebugOutput() {
 
 
 void TranspositionTableInit() {
+	if (tt) {
+		free(tt);
+	} if (ttp) {
+		free(ttp);
+	}
     U64 tt_size = TT_SIZE * sizeof(TT_Entry);
 	tt = (TT_Entry*)malloc(tt_size);
-   	//tt = malloc(TT_SIZE * sizeof(TT_Entry));
     memset(tt, 0, tt_size);
     printf("Transposition table size: %lld Mb\n", tt_size/1000000);
     printf("Entries in table: %d\n", (int)TT_SIZE);
@@ -59,6 +64,26 @@ void TranspositionTableTerminate() {
 
 
 static const int cluster_size=3;
+
+// inline void TT_SetEntry(TT_Entry tte, U64 hash) {
+// 	int pvNode = TT_GetNodeType(&tte) == BOUND_EXACT;
+// 	U32 stored_hash = (U32)(hash >> 32);
+
+// 	for (int i=0; i<cluster_size; i++) {
+// 		U64 key = (hash + i) & bb_mask;
+// 		TT_Entry *iter = &tt[key];
+// 		if (iter->key == 0 || iter->key == stored_hash || (pvNode && TT_GetNodeType(iter) != BOUND_EXACT) || tte.depth >= iter->depth) {
+// 			*iter = tte;
+// 		#ifdef DEBUG
+// 			hash_saves++;
+// 		#endif
+// 			return;
+// 		}		
+// 	}
+// #ifdef DEBUG
+// 	store_collisions++;
+// #endif
+// }
 
 void TT_SetEntry(TT_Entry tte, U64 hash) {
 	U64 key = hash & bb_mask;
@@ -87,14 +112,14 @@ save:
 	*entry = tte;
 }
 
-TT_Entry *TT_GetEntry(U64 hash) {
+inline TT_Entry *TT_GetEntry(U64 hash) {
 	assert(hash);
-	U64 key = hash & bb_mask;
-	TT_Entry *prev = &tt[key];
-	int cnt=cluster_size;
 	U32 stored_hash = (U32)(hash >> 32);
 
-	while (cnt--) {
+	for (int i=0; i<cluster_size; i++) {
+		U64 key = (hash + i) & bb_mask;
+		TT_Entry *prev = &tt[key];
+
 		if (prev->key == stored_hash) {
 		#ifdef DEBUG
 			retrievals++;
@@ -103,10 +128,9 @@ TT_Entry *TT_GetEntry(U64 hash) {
 		} else if (prev->key == 0) {
 			return NULL;
 		}
-		prev++;
 	}
 #ifdef DEBUG
-	retrieval_collisions++;
+	//retrieval_collisions++;
 #endif
 	return NULL;
 }

@@ -1,6 +1,6 @@
 #include "Perft.h"
 #include "Position.h"
-
+#include <assert.h>
 #define debug
 
 static U64 captures = 0ULL;
@@ -73,7 +73,15 @@ static U64 helper(Position* pos, int depth, MoveType type) {
 	for (int i = 0; i < moves.count; i++) {
 		U16 move = moves.moves[i];
 		// only count special params on leaf nodes
+		U64 nhash = PositionCalculateHashAfterMove(pos,move);
 		PositionMakeMove(pos, move);
+		if (nhash != pos->st->hash) {
+			DebugOutputPosition(pos);
+			printf("Calculated hash did not match real hash after move ");
+			output_move_str(move);
+			printf("\n");
+			assert(1 == 0);
+		}
 		nodes += helper(pos, depth - 1, type);
 		PositionUnmakeMove(pos);
 	}

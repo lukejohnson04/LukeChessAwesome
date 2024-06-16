@@ -99,6 +99,7 @@ static inline U16 get_special_type(U16 move) {
 void output_move_str(U16 move);
 
 
+// TODO: Replace this stupid struct with a linked list.
 typedef struct {
 	U16 moves[218];
 	int count;

@@ -11,8 +11,6 @@
 #include <windows.h>
 #endif
 
-
-
 #include "Evaluate.h"
 #include "c_array.h"
 #include "Position.h"
@@ -157,7 +155,6 @@ void static_evaluate(Position *position) {
 }
 
 int main() {
-    
     char input[2048];
 
     // fix lol
@@ -328,8 +325,9 @@ int main() {
                 ReadMoves(&debug_position, it);
             }
             static_evaluate(&debug_position);
-        }
-        else if (strncmp(it, "perft", word.len) == 0) {
+        } else if (strncmp(it,"ucinewgame",10)==0) {
+            TranspositionTableInit();
+        } else if (strncmp(it, "perft", word.len) == 0) {
             int depth = 0;
             it += 6;
             int ind = 0;
