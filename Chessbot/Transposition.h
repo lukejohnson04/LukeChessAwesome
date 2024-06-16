@@ -3,7 +3,7 @@
 #include "FindBestMove.h"
 
 
-#define TRANS_BITS 28
+#define TRANS_BITS 24
 #define TT_SIZE ((1ULL << TRANS_BITS))
 
 static const U64 bb_mask = (1ULL << TRANS_BITS) - 1;
@@ -71,7 +71,7 @@ extern void TT_SetEntry(TT_Entry tte, U64 hash);
 extern TT_Entry *TT_GetEntry(U64 hash);
 
 // Pawn hash table
-#define TRANS_PAWN_BITS 25
+#define TRANS_PAWN_BITS 5
 #define TTP_SIZE ((1ULL << TRANS_PAWN_BITS))
 static const U64 pawn_bb_mask = ((1ULL << TRANS_PAWN_BITS)) - 1;
 

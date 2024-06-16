@@ -76,12 +76,12 @@ static U8 bishop_control_map[64];
 
 static int bishop_long_diag_bonus[64] = {
     0,0,0,0,0,0,0,0,
-    0,2,0,0,0,0,2,0,
-    0,0,2,0,0,2,0,0,
-    0,0,0,2,2,0,0,0,
-    0,0,0,2,2,0,0,0,
-    0,0,2,0,0,2,0,0,
-    0,2,0,0,0,0,2,0,
+    0,6,0,0,0,0,6,0,
+    0,0,6,0,0,6,0,0,
+    0,0,0,6,6,0,0,0,
+    0,0,0,6,6,0,0,0,
+    0,0,6,0,0,6,0,0,
+    0,6,0,0,0,0,6,0,
     0,0,0,0,0,0,0,0
 };
 
@@ -339,9 +339,7 @@ inline int FlatEvaluate(Position *pos) {
     int pieces_total = pop_count(real_pieces);
     int white_pieces_total = pop_count(real_pieces & pos->colorBB[WHITE]);
     int black_pieces_total = pop_count(real_pieces & pos->colorBB[BLACK]);
-    // determine phase of the game
-    // const int gamestate = pieces_total <= 7 ? ENDGAME : pieces_total <= 10 ? MIDDLEGAME : OPENING;
-
+    
 #ifdef DEBUG_EVAL
     double piece_evals[64]={0.0};
 #endif
@@ -370,10 +368,7 @@ inline int FlatEvaluate(Position *pos) {
     // 10% of all time just for this..?!?!
     const U64 control[2] = {PositionGetControlBB(pos, WHITE), PositionGetControlBB(pos, BLACK)};
     const int minor_piece_unprotected_penalty = 4;
-    // U64 control[2] = {pawn_control[WHITE],pawn_control[BLACK]};
-    // control[WHITE] |= piece_attacks[KING][pos->king_squares[WHITE]];
-    // control[BLACK] |= piece_attacks[KING][pos->king_squares[BLACK]];
-    
+
     U64 open_files = 0ULL;
     U64 semi_open_files = 0ULL;
     int open_file_count=0;
@@ -396,8 +391,10 @@ inline int FlatEvaluate(Position *pos) {
     } else {
         int pawn_control_bonus_white = pop_count(pawn_control[WHITE]) * 2;
         int pawn_control_bonus_black = pop_count(pawn_control[BLACK]) * 2;
-        pawn_eval[WHITE] += pawn_control_bonus_white;
-        pawn_eval[WHITE] += pawn_control_bonus_black;
+        // pawn_eval[WHITE] += pawn_control_bonus_white;
+        // pawn_eval[BLACK] += pawn_control_bonus_black;
+        opening[WHITE] += pawn_control_bonus_white;
+        opening[BLACK] += pawn_control_bonus_black;
 
     #ifdef DEBUG_EVAL
         printf("White pawn control bonus: %d\n", pawn_control_bonus_white);
@@ -452,7 +449,7 @@ inline int FlatEvaluate(Position *pos) {
                 endgame[color] += protector_count * 4;
             }
 
-            material[color] += 94;
+            material[color] += 96;
             if ((passed_pawn_squares[color][sqr] & pos->pieceBB[PAWN]) == 0) {
                 // NOTE we're actually adding the endgame pawn map twice but that's
                 // the same as effectively doubling it for passers
@@ -462,7 +459,7 @@ inline int FlatEvaluate(Position *pos) {
         #ifdef DEBUG_EVAL
             piece_evals[sqr] = p_eval;
         #endif
-            pawn_eval[color] += p_eval;
+            // pawn_eval[color] += p_eval;
         }
         // passed pawns
 
@@ -470,14 +467,6 @@ inline int FlatEvaluate(Position *pos) {
         printf("White passed pawn bonus: %d\n",passed_bonuses[WHITE]);
         printf("Black passed pawn bonus: %d\n",passed_bonuses[BLACK]);
     #endif
-        // store in tt
-        // TTP_SetEntry(pos->st->hash_pawns, pawn_eval[WHITE]-pawn_eval[BLACK]);
-        // opening += pawn_eval[WHITE];
-        // endgame += pawn_eval[WHITE];
-        // opening -= pawn_eval[BLACK];
-        // endgame -= pawn_eval[BLACK];
-        // material[WHITE] += pawn_eval[WHITE];
-        // material[BLACK] += pawn_eval[BLACK];
     #ifdef DEBUG_EVAL
         printf("Pawn eval white: %d\n",pawn_eval[WHITE]);
         printf("Pawn eval black: %d\n",pawn_eval[BLACK]);
@@ -492,17 +481,17 @@ inline int FlatEvaluate(Position *pos) {
         for (Color color = WHITE; color <= BLACK; color++) {
             int total_pieces = color==WHITE?white_pieces_total:black_pieces_total;
             if (total_pieces-open_file_count > 0) {
-                U64 rearend_pawns = fill_north(pawns[color]);
+                U64 rearend_pawns = (color == WHITE ? fill_north(pawns[color]) : fill_south(pawns[color]));
                 int space_bonus = pop_count(controlled_squares_for_minor_pieces[color]);
                 space_bonus += pop_count(rearend_pawns & controlled_squares_for_minor_pieces[color]);
-                const int bonus_per_safe_square = 6;
+                const int bonus_per_safe_square = 5;
                 space_bonus *= bonus_per_safe_square;
                 space_bonus = (int)((double)space_bonus * space_penalty_based_on_piece_count[total_pieces-open_file_count]);
 
                 opening[color] += space_bonus;
 
             #ifdef DEBUG_EVAL
-                printf("Space bonus %d: %d\n",color,space_bonus_white);
+                printf("Space bonus %d: %d\n",color,space_bonus);
             #endif
             }
         }
@@ -534,18 +523,20 @@ inline int FlatEvaluate(Position *pos) {
             int mobility;
             switch(pt) {
             case KNIGHT:
-                // knights make back their eval thru lots of things
-                piece_eval += (centralized_knight_map[sqr]-2) * 4;
+                // 16 on central squares, -8 on the wing, -16 in the corner
+                piece_eval += (centralized_knight_map[sqr]-4) * 4;
                 // bonus if protected by pawns
-                const int protected_bonus_knight = 4;
+                const int protected_bonus_knight = 5;
                 piece_eval += pop_count(protectors) * protected_bonus_knight;
                 // bonus for pieces it attacks
-                const int attack_bonus = 4;
-                // attacks = piece_attacks[KNIGHT][sqr];
-                piece_eval += pop_count(attacks & pos->colorBB[!color]) * attack_bonus;
+                const int kn_attack_bonus = 4;
+                piece_eval += pop_count(attacks & pos->colorBB[!color]) * kn_attack_bonus;
+
                 // knight mobility bonus
+                // +8 if it can move to all 8 squares
+                // +0 if it can only move to 4
                 const int knight_mobility_bonus = 2;
-                mobility = (pop_count(attacks & ~pos->pieceBB[ANY])-3) * knight_mobility_bonus;
+                mobility = (pop_count(attacks & (~pos->colorBB[color]))-5) * knight_mobility_bonus;
 
                 opening[color] += mobility;
                 endgame[color] += mobility;
@@ -556,90 +547,86 @@ inline int FlatEvaluate(Position *pos) {
                 // this code just dont work lol control isnt in sync
                 // outpost bonus
                 if (!get_bit(control[color],sqr)) {
-                    piece_eval -= minor_piece_unprotected_penalty;
+                    opening[color] -= minor_piece_unprotected_penalty;
                 }
                 break;
             case BISHOP:
-                pseudo = piece_attacks[BISHOP][sqr];
                 // bonus for pieces it controls
                 attack = pop_count(attacks & king_attack_box[!color]);
                 defend = pop_count(attacks & king_attack_box[color]);
 
                 // 2 points per square they can move to (good bishop vs bad bishop)
-                // penalty for no movement
-                mobility = (pop_count(attacks)-3);
-                opening[color] += mobility*6;
-                endgame[color] += mobility*3;
+                mobility = (pop_count(attacks)-5) * 2;
+                piece_eval += mobility;
                 
-                // bonus for pieces it xrays
                 // bonus for pieces it attacks
-                piece_eval += pop_count(attacks & pos->colorBB[!color]) * 5;
+                piece_eval += pop_count(attacks & pos->colorBB[!color]) * 3;
 
                 // bonus if protected by pawn
-                const int protected_bonus_bishop = 6;
+                const int protected_bonus_bishop = 4;
                 piece_eval += pop_count(protectors) * protected_bonus_bishop;
-                piece_eval += bishop_long_diag_bonus[sqr]*4;
+                piece_eval += bishop_long_diag_bonus[sqr];
                 // penalty for unprotected
                 if (!get_bit(control[color],sqr)) {
                     piece_eval -= minor_piece_unprotected_penalty;
                 }
                 break;
             case ROOK:
-                // bonus for semi open file
-                const U64 blocking_pawns = pawn_spans[sqr][color] & pos->pieceBB[PAWN];
-                // attacks = attacks_bb(ROOK, sqr, pos->pieceBB[ANY]);
-                mobility = pop_count(attacks);
-                opening[color] += (mobility-2)*2;
-                endgame[color] += (mobility-5);
-
-                if (!more_than_one(blocking_pawns)) {
-                    // doubled rook bonus
-                    const int doubled_count = pop_count(fileBB(sqr%8) & attacks & pos->pieceBB[ROOK] & pos->colorBB[color]);
-                    const int rook_stack_bonus = 6;
-                    const int connected = pop_count(rankBB(sqr / 8) & attacks & pos->pieceBB[ROOK] & pos->colorBB[color]);
-                    const int rook_connected_bonus = 5;
-                    // remember these are added twice
-                    int doubled_bonus = doubled_count * rook_stack_bonus;
-                    int connected_bonus = connected * rook_connected_bonus;
-                    int file_bonus=0;
-                    if (blocking_pawns == 0) {
-                        file_bonus = 15;
-                    } else if (blocking_pawns == 1) {
-                        if (blocking_pawns & pawns[color]) {
-                            file_bonus = 9;
-                        } else {
-                            file_bonus = 12;
-                        }
-                    } else {
-                        file_bonus = -pop_count(blocking_pawns) * 6;
-                    }
-                    opening[color] += file_bonus;
-                    opening[color] += connected_bonus;
-                    opening[color] += doubled_bonus;
-                }
-                // bonus for pieces it x rays (and attacks)
                 pseudo = piece_attacks[ROOK][sqr];
-                piece_eval += pop_count(pseudo & pos->colorBB[!color]) * 2;
+                // bonus for semi open file
+                mobility = pop_count(attacks);
+                opening[color] += (mobility-5)*3;
+                endgame[color] += (mobility-8)*3;
+
+                // doubled rook bonus
+                // this bonus is added to both rooks
+                const int doubled_count = pop_count(fileBB(sqr%8) & attacks & pos->pieceBB[ROOK] & pos->colorBB[color]);
+                const int rook_stack_bonus = 4;
+                int doubled_bonus = doubled_count * rook_stack_bonus;
+                opening[color] += doubled_bonus;
+
+                const int connected = pop_count(rankBB(sqr / 8) & attacks & pos->pieceBB[ROOK] & pos->colorBB[color]);
+                const int rook_connected_bonus = 3;
+                int connected_bonus = connected * rook_connected_bonus;
+                opening[color] += connected_bonus;
+
+                int file_bonus=0;
+                const U64 blocking_pawns = pawn_spans[sqr][color] & pos->pieceBB[PAWN];
+                if (blocking_pawns == 0) {
+                    file_bonus = 8;
+                // this poorly written if statement is so the rook gets a bonus for being on a file with doubled pawns
+                } else if (blocking_pawns == 1 || !(blocking_pawns & pawns[color])) {
+                    if (blocking_pawns & pawns[color]) {
+                        file_bonus = 4;
+                    } else {
+                        file_bonus = 6;
+                    }
+                }
+                opening[color] += file_bonus;
+
+                // bonus for pieces it x rays (and attacks)
+                int xray_bonus = pop_count(pseudo & pos->colorBB[!color]);
+                int attack_bonus = pop_count(attacks & pos->colorBB[!color]) * 2;
+                opening[color] += attack_bonus + xray_bonus;
+                endgame[color] += attack_bonus;
+
                 attack = pop_count(attacks & king_attack_box[!color]);
                 defend = pop_count(attacks & king_attack_box[color]);
 
-                // bonus for pieces it attacks
-                const int rook_attack_bonus = 4;
-                piece_eval += pop_count(attacks & pos->colorBB[!color]) * rook_attack_bonus;
                 // rook on 7th
-                const int rook_on_7th_bonus = 10;
+                const int rook_on_7th_bonus = 7;
                 if (square_bb(sqr) & (color == WHITE ? Rank7BB : Rank2BB)) {
                     opening[color] += rook_on_7th_bonus * 2;
                     endgame[color] += rook_on_7th_bonus;
                 }
                 break;
             case QUEEN:
-                // attacks = attacks_bb(QUEEN, sqr, pos->pieceBB[ANY]);
                 attack = pop_count(attacks & king_attack_box[!color]);
                 defend = pop_count(attacks & king_attack_box[color]);
                 const int queen_mobility_bonus = 1;
-                mobility = ((pop_count(attacks)-5) * queen_mobility_bonus);
-                opening[color] += mobility;
+                mobility = pop_count(attacks);
+                opening[color] += (mobility - 7);
+                endgame[color] += (mobility - 12)*2;
                 break;
             default:
                 break;
@@ -656,7 +643,6 @@ inline int FlatEvaluate(Position *pos) {
             piece_evals[sqr] = piece_eval;
         #endif
             material[color] += piece_eval;
-            // control[color] |= attacks;
         }
     }
 #ifdef DEBUG_EVAL
@@ -681,31 +667,34 @@ inline int FlatEvaluate(Position *pos) {
         endgame[WHITE] += 25;
         opening[WHITE] += 18;
     #ifdef DEBUG_EVAL
-        printf("White bishop pair bonus: %d\n",bishop_pair_bonus);
+        printf("White bishop pair bonus\n");
     #endif
 
     } if (pos->piece_count[BISHOP + BLACK*7] == 2) {
-        endgame[BLACK] -= 25;
-        opening[BLACK] -= 18;
+        endgame[BLACK] += 25;
+        opening[BLACK] += 18;
     #ifdef DEBUG_EVAL
-        printf("Black bishop pair bonus: %d\n",bishop_pair_bonus);
+        printf("Black bishop pair bonus\n");
     #endif
     }
 
     // knight outposts
-    const int knight_outpost_bonus = 11;
-    const int bishop_outpost_bonus = 8;
+    const int knight_outpost_bonus = 10;
+    const int bishop_outpost_bonus = 6;
     U64 outposts[2];
     // TODO: this is NOT what an outpost is!!! An outpost must be a square that a pawn can't jump forward and attack!
     // It's not necessarily a square that's simply not attacked by a pawn!
     for (Color color=WHITE; color<=BLACK; color++) {
-        outposts[color] = (pawn_control[color] & (color == WHITE ? black_half : white_half) & ~pawn_control[!color]);
+        outposts[color] = minor_piece_space[!color] & (pawn_control[color] & (color == WHITE ? black_half : white_half));
+        outposts[color] = outposts[color] & (~(color == WHITE ? fill_south(pawn_control[BLACK]) : fill_north(pawn_control[WHITE])));
+        // printf("outposts for %d\n",color);
+        // DebugOutputBB(outposts[color]);
         int outpost_bonus = pop_count(outposts[color] & pos->pieceBB[KNIGHT] & pos->colorBB[color]) * knight_outpost_bonus;
         outpost_bonus += pop_count(outposts[color] & pos->pieceBB[BISHOP] & pos->colorBB[color]) * bishop_outpost_bonus;
         opening[color] += outpost_bonus*2;
         endgame[color] += outpost_bonus;
     #ifdef DEBUG_EVAL
-        printf("Outpost bonus for %d: %d\n",color,outpost_bonus_white);
+        printf("Outpost bonus for %d: %d\n",color,outpost_bonus);
     #endif
     }
 
@@ -714,22 +703,22 @@ inline int FlatEvaluate(Position *pos) {
         int castling_bonus_white = 0;
         int castling_bonus_black = 0;
         if (pos->st->castled & BLACK_CASTLED) {
-            castling_bonus_black += 10;
+            // castling_bonus_black += 10;
         } else {
             if (pos->st->castling_rights == 0) {
-                castling_bonus_black -= 23;
+                castling_bonus_black -= 15;
             } else if ((pos->st->castling_rights & BLACK_CASTLE_KINGSIDE) == 0 || (pos->st->castling_rights & BLACK_CASTLE_QUEENSIDE) == 0) {
-                castling_bonus_black -= 8;
+                castling_bonus_black -= 6;
             }
         }
 
         if (pos->st->castled & WHITE_CASTLED) {
-            castling_bonus_white += 10;
+            // castling_bonus_white += 10;
         } else {
             if (pos->st->castling_rights == 0) {
-                castling_bonus_white -= 23;
+                castling_bonus_white -= 15;
             } else if ((pos->st->castling_rights & WHITE_CASTLE_KINGSIDE) == 0 || (pos->st->castling_rights & WHITE_CASTLE_QUEENSIDE) == 0) {
-                castling_bonus_white -= 8;
+                castling_bonus_white -= 6;
             }
         }
 
@@ -767,7 +756,7 @@ inline int FlatEvaluate(Position *pos) {
             }
         }
         // // pawn shield
-        const int pawn_shield_penalty = 20;
+        const int pawn_shield_penalty = 10;
         U64 king_bb_w = square_bb(pos->king_squares[WHITE]);
         U64 king_bb_b = square_bb(pos->king_squares[BLACK]);
         if (castle_regions[0] & king_bb_b) {
@@ -812,10 +801,8 @@ inline int FlatEvaluate(Position *pos) {
 
     int white_king_attack_score = (int)((double)(attack_values[WHITE] * attack_weight[piece_attackers[WHITE]]) / 100.0);
     int black_king_attack_score = (int)((double)(attack_values[BLACK] * attack_weight[piece_attackers[BLACK]]) / 100.0);
-    // white_king_attack_score -= (int)((double)(attack_values[BLACK] * attack_weight[piece_defenders[BLACK]]/2) / 100.0);
-    // black_king_attack_score -= (int)((double)(attack_values[WHITE] * attack_weight[piece_defenders[WHITE]]/2) / 100.0);
-    // NOTE: dividing by more than 100 since defence is harder than offense!!
 
+    // NOTE: dividing by more than 100 since defence is harder than offense!!
     int attack_bonus_white = MAX(0,white_king_attack_score);
     int attack_bonus_black = MAX(0,black_king_attack_score);
 #ifdef DEBUG_EVAL
@@ -845,7 +832,7 @@ inline int FlatEvaluate(Position *pos) {
     phase -= (pos->piece_count[QUEEN + WHITE*7] + pos->piece_count[QUEEN + BLACK*7]) * queenPhase;
     phase = (phase * 256 + (totalPhase / 2)) / totalPhase;
     // printf("%d\n",phase);
-    int general_eval = material[WHITE] + attack_bonus_white - material[BLACK] - attack_bonus_black;
+    int general_eval = (material[WHITE] + attack_bonus_white) - (material[BLACK] + attack_bonus_black);
     int opening_eval = opening[WHITE] - opening[BLACK];
     int endgame_eval = endgame[WHITE] - endgame[BLACK];
 

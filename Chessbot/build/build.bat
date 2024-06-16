@@ -1,6 +1,6 @@
 @echo off
 pushd "B:\dev\Chessbot\Chessbot\build"
-set DebugCompilerFlags= /Zo /EHa /Z7 /FC /F4194304 /DDEBUG /DNDEBUG_EVAL /DNPROFILE_EVAL
+set DebugCompilerFlags= /Zo /EHa /Z7 /FC /F4194304 /DDEBUG /DDEBUG_EVAL /DNPROFILE_EVAL
 set ReleaseCompilerFlags= /O2 /Ob3 /GA /Gr /GL /Gw /favor:AMD64 /DNDEBUG
 set CommonCompilerFlags= %ReleaseCompilerFlags% /std:c11 /WX /W4 /wd4201 /wd4100 /wd4189 /wd4505 /wd4127 /wd4996
 cl %CommonCompilerFlags% /Tc "../Bitboard.c" "../Position.c" "../Evaluate.c" "../Magic.c" "../c_array.c" "../FindBestmove.c" "../Perft.c" "../Transposition.c" "../Types.c" "../Zoborist.c" "../xoshiro256plusplus.c" "../Main.c"
