@@ -210,6 +210,8 @@ int main() {
             fflush(stdout);
         } else if (strncmp(it, "mscore", 6)==0) {
             DebugOutputMoveScores();
+        } else if (strncmp(it, "qsearch", 7) == 0) {
+            DebugQueiscence();
         } else if (strncmp(it, "go", 2) == 0) {
             int fixed_movetime=0;
             U32 white_time_ms = 0;

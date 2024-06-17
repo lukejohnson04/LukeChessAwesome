@@ -3,7 +3,7 @@
 #include "FindBestMove.h"
 
 
-#define TRANS_BITS 24
+#define TRANS_BITS 25
 #define TT_SIZE ((1ULL << TRANS_BITS))
 
 static const U64 bb_mask = (1ULL << TRANS_BITS) - 1;

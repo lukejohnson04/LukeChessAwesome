@@ -32,3 +32,4 @@ void start_search_threads(U32 white_time_ms, U32 black_time_ms, U32 white_increm
 void SearchDebug();
 Position *GetSearchPosition();
 void DebugOutputMoveScores();
+void DebugQueiscence();

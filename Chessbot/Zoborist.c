@@ -39,8 +39,8 @@ void raninit( ranctx *x, U64 seed ) {
 
 
 static U64 rand_val() {
-	// return Xoshiro256GetRand();
-	return ranval(&rand_state);
+	return Xoshiro256GetRand();
+	// return ranval(&rand_state);
 }
 
 void ZHashInit() {

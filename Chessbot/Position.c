@@ -792,8 +792,6 @@ void PositionUnmakeMove(Position *pos) {
 	pos->st->hash = old_hash;
 	pos->st->hash_pawns = old_hash_pawns;
 	
-	// pos->st->hash ^= ZHashGetRandCastle(undo_state.castling_rights);
-	// pos->st->hash ^= ZHashGetRandCastle(pos->st->castling_rights);
 	pos->ply--;
 }
 
@@ -926,12 +924,6 @@ fin:
 	pos->st->hash = ZHash(pos);
 	RecalculateControlSquares(pos);
 }
-
-
-
-//static inline void GenerateMoves(Position* position, U16 sqr, PieceType pt, Color turn) {
-//
-//}
 
 Moves PositionGenerateEvasions(Position* position, Color turn) {
 	Moves moves;

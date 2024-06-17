@@ -63,7 +63,7 @@ void TranspositionTableTerminate() {
 }
 
 
-static const int cluster_size=3;
+static const int cluster_size=5;
 
 // inline void TT_SetEntry(TT_Entry tte, U64 hash) {
 // 	int pvNode = TT_GetNodeType(&tte) == BOUND_EXACT;
@@ -85,7 +85,7 @@ static const int cluster_size=3;
 // #endif
 // }
 
-void TT_SetEntry(TT_Entry tte, U64 hash) {
+inline void TT_SetEntry(TT_Entry tte, U64 hash) {
 	U64 key = hash & bb_mask;
 	TT_Entry *entry = &tt[key];
 	int pvNode = TT_GetNodeType(&tte) == BOUND_EXACT;
