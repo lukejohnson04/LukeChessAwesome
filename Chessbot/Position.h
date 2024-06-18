@@ -2,7 +2,6 @@
 #include <stdint.h>
 #include <string.h>
 #include "Bitboard.h"
-#include "c_array.h"
 #include "Types.h"
 #include <inttypes.h>
 
@@ -25,7 +24,7 @@ void DebugMoves(Moves moves);
 
 
 // Board state linked list
-typedef struct {
+typedef struct PositionState {
 	U64 hash;
 	U64 hash_pawns;
 	U64 blockers_for_king[2];
@@ -38,9 +37,9 @@ typedef struct {
 	int is_check;
 	int castling_rights;
 	int castled;
-	U64 control[2];
 	int flag_generated_control[2];
 	int static_eval;
+	U64 control[2];
 } PositionState;
 
 
@@ -58,9 +57,9 @@ typedef struct {
 	U64 colorBB[2];
 	U8 piece_count[8*2];
 	int piece_count_total;
+	Color turn;
 	
 	U16 king_squares[2];
-	Color turn;
 	
 	PositionState states[512];
 	PositionState* st;

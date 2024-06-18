@@ -12,7 +12,6 @@
 #endif
 
 #include "Evaluate.h"
-#include "c_array.h"
 #include "Position.h"
 #include "FindBestMove.h"
 #include "Perft.h"
@@ -219,7 +218,11 @@ int main() {
             U32 white_increment_ms = 0;
             U32 black_increment_ms = 0;
             int search_depth = 0;
-            it += 3;
+            it += 2;
+            if (*it == '\n') {
+                goto begin_search;
+            }
+            it++;
             if (strncmp(it, "movetime", 8)==0) {
                 it += 9;
                 while (*it != ' ' && *it != '\n' && *it != '\0') {
@@ -228,7 +231,7 @@ int main() {
                     it++;
                 }
                 goto begin_search;
-            } else if (strncmp(it,"depth",5)==0) {
+            } if (strncmp(it,"depth",5)==0) {
                 it += 6;
                 while (*it != ' ' && *it != '\n' && *it != '\0') {
                     search_depth *= 10;
@@ -238,6 +241,7 @@ int main() {
                 fixed_movetime = INF;
                 goto begin_search;
             }
+
             // get white time
             it += 6;
             while (*it != ' ') {
@@ -329,6 +333,19 @@ int main() {
             static_evaluate(&debug_position);
         } else if (strncmp(it,"ucinewgame",10)==0) {
             TranspositionTableInit();
+        } else if (strncmp(it, "ttperft", word.len) == 0) {
+            int depth = 0;
+            it +=8;
+            int ind = 0;
+            while (it[ind] != '\n' && it[ind] != '\0' && it[ind] != ' ') {
+                depth *= 10;
+                depth += it[ind] - '0';
+                ind++;
+            }
+            Perft(GetSearchPosition(), depth, 0, MOVE_TYPE_NORMAL,1);
+            U64 total = Perft(GetSearchPosition(), depth, 0, MOVE_TYPE_NORMAL,2);
+            printf("Total:					%lld\n\n", total);
+            TT_DebugOutput();
         } else if (strncmp(it, "perft", word.len) == 0) {
             int depth = 0;
             it += 6;
@@ -373,14 +390,14 @@ int main() {
                     U16 move = moves.moves[i];
                     PositionMakeMove(GetSearchPosition(), move);
 
-                    U64 cnt = Perft(GetSearchPosition(), depth - 1, 0, MOVE_TYPE_CAPTURE);
+                    U64 cnt = Perft(GetSearchPosition(), depth - 1, 0, MOVE_TYPE_CAPTURE,0);
                     PositionUnmakeMove(GetSearchPosition());
                     total += cnt;
                     printf("%c%d%c%d: %lld\n", file_char(from_sqr(move)), -(from_sqr(move)/8)+8, file_char(to_sqr(move)), -(to_sqr(move) / 8) + 8, cnt);
                 }
                 printf("\nNodes searched: %lld\n", total);
             } else {
-                Perft(GetSearchPosition(), depth, 1, MOVE_TYPE_CAPTURE);
+                Perft(GetSearchPosition(), depth, 1, MOVE_TYPE_CAPTURE,0);
             }
         }
     }

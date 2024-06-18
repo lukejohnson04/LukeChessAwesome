@@ -5,7 +5,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-
+U64 bishop_attacks[64][512];
+U64 rook_attacks[64][4096];
 
 U64 piece_attacks[7][64];
 
@@ -14,8 +15,8 @@ U64 rook_pseudo_attacks[64];
 
 // using plain magic bitboards, there are 512 possible
 // bishop subsets and 4096 possible rook subsets
-U64 bishop_attacks[64][512];
-U64 rook_attacks[64][4096];
+// U64 rook_attack_table[102400];
+// U64 bishop_attack_table[5248];
 
 const int bishop_occupancy_table[64] = {
 	6, 5, 5, 5, 5, 5, 5, 6,
@@ -39,6 +40,22 @@ const int rook_occupancy_table[64] = {
 	11, 10, 10, 10, 10, 10, 10, 11,
 	12, 11, 11, 11, 11, 11, 11, 12
 };
+
+typedef struct Magic {
+	U64 *ptr;
+	U64	mask;
+	U64 magic;
+	int shift; // shift right (how many bits the square uses)
+} Magic;
+
+U32 MagicCalcIndex(Magic *_num, U64 occupied) {
+	return (U32)(((occupied & _num->mask) * _num->magic) >> _num->shift);
+}
+
+
+
+// U64 bishop_magic[64];
+// U64 rook_magic[64];
 
 const U64 bishop_magic[] = {
 	0x40040844404084ULL	 ,
@@ -319,6 +336,9 @@ U64 find_magic_number(U16 square, int relevant_bits, PieceType pt) {
 
 	if (occupancies == NULL || attacks == NULL || used_attacks == NULL) {
 		printf("Couldn't allocate enough space to generate magic numbers!!");
+		if (occupancies) free(occupancies);
+		if (attacks) free(attacks);
+		if (used_attacks) free(used_attacks);
 		return 0ULL;
 	}
 	
@@ -365,10 +385,16 @@ U64 find_magic_number(U16 square, int relevant_bits, PieceType pt) {
 			}
 		}
 		if (success) {
+			free(occupancies);
+			free(attacks);
+			free(used_attacks);
 			return magic;
 		}
 	}
 	printf("Something catastrophic has occurred\n");
+	free(occupancies);
+	free(attacks);
+	free(used_attacks);
 	return 0ULL;
 }
 
@@ -376,17 +402,11 @@ U64 find_magic_number(U16 square, int relevant_bits, PieceType pt) {
 
 
 void GenMagicNumbers() {
-	// init numbers
-	for (U16 sqr = a8; sqr <= h1; sqr++) {
-		U64 r_num = find_magic_number(sqr, pop_count(rook_pseudo_attacks[sqr]), ROOK);
-		printf("0x%llxULL\n", r_num);
-	}
-
-	printf("\n");
-	for (U16 sqr = a8; sqr <= h1; sqr++) {
-		U64 b_num = find_magic_number(sqr, pop_count(bishop_pseudo_attacks[sqr]), BISHOP);
-		printf("0x%llxULL\n", b_num);
-	}
+	// // init numbers
+	// for (U16 sqr = a8; sqr <= h1; sqr++) {
+	// 	rook_magic[sqr] = find_magic_number(sqr, pop_count(rook_pseudo_attacks[sqr]), ROOK);
+	// 	bishop_magic[sqr] = find_magic_number(sqr, pop_count(bishop_pseudo_attacks[sqr]), BISHOP);
+	// }
 }
 
 
@@ -442,6 +462,7 @@ void MagicInit() {
 		// initialize piece attacks
 		InitPieceAttacks(sqr);
 	}
+	// GenMagicNumbers();
 	// init sliding pieces
 	// rook first
 	for (U16 sqr = a8; sqr <= h1; sqr++) {

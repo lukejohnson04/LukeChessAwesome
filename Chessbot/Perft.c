@@ -1,7 +1,7 @@
 #include "Perft.h"
 #include "Position.h"
+#include "Transposition.h"
 #include <assert.h>
-#define debug
 
 static U64 captures = 0ULL;
 static U64 en_passant = 0ULL;
@@ -13,7 +13,19 @@ static U64 checkmates = 0ULL;
 static U64 stalemates = 0ULL;
 
 
-static U64 helper(Position* pos, int depth, MoveType type) {
+static U64 helper(Position* pos, int depth, MoveType type, int verify) {
+	if (verify) {
+		if (verify == 2) {
+			TT_Entry *tte = TT_GetEntry(pos->st->hash);
+			if (tte == NULL) {
+				DebugOutputPosition(pos);
+				printf("TT entry doesn't exist!\n");
+				assert(0);
+			}
+		} else if (verify == 1) {
+			TT_SetEntry(pos->st->hash,pos->st->last_move,0,(U8)depth,BOUND_EXACT);
+		}
+	}
 	U64 nodes = 0ULL;
 	Moves moves = PositionGenerateMoves(pos, pos->turn, MOVE_TYPE_NORMAL);
 	if (depth == 0) {
@@ -44,7 +56,7 @@ static U64 helper(Position* pos, int depth, MoveType type) {
 		}
 		return 1ULL;
 	}
-	if (depth == 1) {
+	if (depth == 1 && verify==0) {
 		return moves.count;
 		// Moves special = PositionGenerateMoves(pos, pos->turn, type);
 		// if (pos->st->is_check) {
@@ -73,23 +85,15 @@ static U64 helper(Position* pos, int depth, MoveType type) {
 	for (int i = 0; i < moves.count; i++) {
 		U16 move = moves.moves[i];
 		// only count special params on leaf nodes
-		U64 nhash = PositionCalculateHashAfterMove(pos,move);
 		PositionMakeMove(pos, move);
-		if (nhash != pos->st->hash) {
-			DebugOutputPosition(pos);
-			printf("Calculated hash did not match real hash after move ");
-			output_move_str(move);
-			printf("\n");
-			assert(1 == 0);
-		}
-		nodes += helper(pos, depth - 1, type);
+		nodes += helper(pos, depth - 1, type, verify);
 		PositionUnmakeMove(pos);
 	}
 	return nodes;
 }
 
 
-U64 Perft(Position *pos, int depth, int output, MoveType type) {
+U64 Perft(Position *pos, int depth, int output, MoveType type, int verify) {
 	captures = 0ULL;
 	en_passant = 0ULL;
 	castles = 0ULL;
@@ -99,7 +103,7 @@ U64 Perft(Position *pos, int depth, int output, MoveType type) {
 	checkmates = 0ULL;
 	stalemates = 0ULL;
 
-	U64 total = helper(pos, depth, type);
+	U64 total = helper(pos, depth, type, verify);
 
 	if (output) {
 		printf("Captures:			%lld\n", captures);

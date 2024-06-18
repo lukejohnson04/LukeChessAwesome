@@ -37,10 +37,8 @@ void raninit( ranctx *x, U64 seed ) {
     }
 }
 
-
 static U64 rand_val() {
-	return Xoshiro256GetRand();
-	// return ranval(&rand_state);
+	return ranval(&rand_state);
 }
 
 void ZHashInit() {
@@ -63,7 +61,7 @@ void ZHashInit() {
 }
 
 U64 ZHash(Position* pos) {
-	U64 hash = random_castling[pos->st->castling_rights];
+	U64 hash = 0ULL;
 	// xor all pieces
 	for (Color color = WHITE; color <= BLACK; color++) {
 		for (PieceType pt = PAWN; pt <= KING; pt++) {
@@ -75,6 +73,8 @@ U64 ZHash(Position* pos) {
 		}
 	}
 	
+	hash ^= ZHashGetRandCastle(pos->st->castling_rights);
+
 	// side to move
 	if (pos->turn == BLACK) {
 		hash ^= random_black_to_move;
@@ -102,7 +102,6 @@ U64 ZHashGetRand(PieceType pt, Color color, U16 sqr) {
 U64 ZHashGetRandCastle(int castle_type) {
 	return random_castling[castle_type];
 }
-
 
 U64 ZHashGetRandEnPassant(int file) {
 	return random_en_passant_square[file];

@@ -5,14 +5,16 @@
 
 
 static int store_collisions=0;
+static int unstored_entries=0;
 static int retrievals=0;
 static int retrieval_collisions=0;
 static int hash_saves=0;
-static int hash_entries=0;
 int pawn_retrievals=0;
 static int pawn_hash_collisions=0;
 static int pawn_hits=0;
+static int entries=0;
 
+const U64 bb_mask = ((1ULL << TRANS_BITS) - 1);
 
 TT_Entry *tt;
 TTP_Entry *ttp;
@@ -26,13 +28,16 @@ void TT_ClearDebugInfo() {
 	pawn_retrievals=0;
 	pawn_hash_collisions=0;
 	pawn_hits=0;
+	unstored_entries=0;
 }
 
 
 void TT_DebugOutput() {
+	printf("Transposition table is %f full\n",TT_GetFullness()*100.0);
+	printf("%d entries\n",TT_GetEntryCount());
 	printf("Had %d hash collisions out of %d saves\n", store_collisions, hash_saves);
 	printf("Had %d retrieval collisions out of %d retrievals\n", retrieval_collisions, retrievals);
-	printf("TT has %d entries\n", hash_entries);
+	printf("Had %d unstored entries due to collisions in entire cluster\n", unstored_entries);
 }
 
 
@@ -40,13 +45,14 @@ void TT_DebugOutput() {
 void TranspositionTableInit() {
 	if (tt) {
 		free(tt);
+		entries=0;
 	} if (ttp) {
 		free(ttp);
 	}
     U64 tt_size = TT_SIZE * sizeof(TT_Entry);
 	tt = (TT_Entry*)malloc(tt_size);
     memset(tt, 0, tt_size);
-    printf("Transposition table size: %lld Mb\n", tt_size/1000000);
+    printf("Transposition table size: %.1f Mb\n", ((double)tt_size)/1000000.0);
     printf("Entries in table: %d\n", (int)TT_SIZE);
     printf("Sizeof TT_Entry: %llu\n", (long long unsigned int)sizeof(TT_Entry));
 
@@ -63,76 +69,53 @@ void TranspositionTableTerminate() {
 }
 
 
-static const int cluster_size=5;
+static const int cluster_size=3;
 
-// inline void TT_SetEntry(TT_Entry tte, U64 hash) {
-// 	int pvNode = TT_GetNodeType(&tte) == BOUND_EXACT;
-// 	U32 stored_hash = (U32)(hash >> 32);
-
-// 	for (int i=0; i<cluster_size; i++) {
-// 		U64 key = (hash + i) & bb_mask;
-// 		TT_Entry *iter = &tt[key];
-// 		if (iter->key == 0 || iter->key == stored_hash || (pvNode && TT_GetNodeType(iter) != BOUND_EXACT) || tte.depth >= iter->depth) {
-// 			*iter = tte;
-// 		#ifdef DEBUG
-// 			hash_saves++;
-// 		#endif
-// 			return;
-// 		}		
-// 	}
-// #ifdef DEBUG
-// 	store_collisions++;
-// #endif
-// }
-
-inline void TT_SetEntry(TT_Entry tte, U64 hash) {
-	U64 key = hash & bb_mask;
-	TT_Entry *entry = &tt[key];
-	int pvNode = TT_GetNodeType(&tte) == BOUND_EXACT;
-	// we're overwriting nodes of the same key, which used to be pv nodes, with new bad data?
-	TT_Entry *iter=entry;
-	int cnt=cluster_size;
-	U32 stored_hash = (U32)(hash >> 32);
-
-	while (cnt--) {
-		if (iter->key == 0 || iter->key == stored_hash || (pvNode && TT_GetNodeType(iter) != BOUND_EXACT) || tte.depth >= iter->depth) {
-			entry = iter;
+inline void TT_SetEntry(U64 hash, U16 move, int eval, U8 depth, NodeType type) {
+	TT_Entry *entry;
+	for (int i=0; i<cluster_size; i++) {
+		U64 key = (hash+i) & bb_mask;
+		entry = &tt[key];
+		if (TT_GetNodeType(entry) == BOUND_EXACT && type != BOUND_EXACT) {
+			continue;
+		}
+		if (entry->key==0) {
+			entries++;
+			hash_saves++;
+			goto save;
+		} if (TT_IsHashSame(entry,hash)) {
+			hash_saves++;
+			goto save;
+		} if (depth >= entry->depth) {
+			hash_saves++;
 			goto save;
 		}
-		iter++;
 	}
-#ifdef DEBUG
-	store_collisions++;
-#endif
+	unstored_entries++;
 	return;
 save:
-#ifdef DEBUG
-	hash_saves++;
-#endif
-	*entry = tte;
+	entry->key = hash;
+	entry->move = move;
+	entry->eval = eval;
+	entry->depth = depth;
+	TT_SetType(entry,type);
 }
 
 inline TT_Entry *TT_GetEntry(U64 hash) {
-	assert(hash);
-	U32 stored_hash = (U32)(hash >> 32);
-
 	for (int i=0; i<cluster_size; i++) {
-		U64 key = (hash + i) & bb_mask;
-		TT_Entry *prev = &tt[key];
-
-		if (prev->key == stored_hash) {
-		#ifdef DEBUG
+		U64 key = (hash+i) & bb_mask;
+		TT_Entry *entry = &tt[key];
+		if (TT_IsHashSame(entry,hash)) {
 			retrievals++;
-		#endif
-			return prev;
-		} else if (prev->key == 0) {
-			return NULL;
+			return entry;
 		}
 	}
-#ifdef DEBUG
-	//retrieval_collisions++;
-#endif
 	return NULL;
+}
+
+TT_Entry probe;
+inline void TT_Probe(U64 hash) {
+	// probe = tt[hash & bb_mask];
 }
 
 TTP_Entry *TTP_GetEntry(U64 hash) {
@@ -158,3 +141,33 @@ void TTP_SetEntry(U64 hash, int eval) {
 	n_entry.eval = eval;
 	ttp[hash & pawn_bb_mask] = n_entry;
 }
+
+double TT_GetFullness() {
+	return (double)entries /  (double)(TT_SIZE);
+}
+
+int TT_GetEntryCount() {
+	return entries;
+}
+
+NodeType TT_GetNodeType(TT_Entry *tte) {
+	return (NodeType)(tte->flags & 3);
+}
+
+void TT_SetType(TT_Entry *tte, NodeType type) {
+	tte->flags = 0;
+	tte->flags |= (int)type;
+}
+
+// void CreateTTEntry(U64 hash, U16 move, int eval, U8 depth, NodeType type) {
+// 	TT_Entry res;
+// 	res.key = hash;
+// 	// res.key = (U32)(hash >> 32);
+// 	// res.middle_key = (U8)((hash >> TRANS_BITS) & 255);
+// 	res.move = move;
+// 	res.eval = eval;
+// 	res.depth = depth;
+// 	res.flags = 0;
+// 	TT_SetType(&res, type);
+// 	return res;
+// }

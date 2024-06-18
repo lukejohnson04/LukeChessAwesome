@@ -3,10 +3,10 @@
 #include "FindBestMove.h"
 
 
-#define TRANS_BITS 25
+#define TRANS_BITS 24
 #define TT_SIZE ((1ULL << TRANS_BITS))
 
-static const U64 bb_mask = (1ULL << TRANS_BITS) - 1;
+extern const U64 bb_mask;
 
 
 typedef enum {
@@ -18,9 +18,8 @@ typedef enum {
 
 #pragma pack(1)
 struct TT_Entry {
-	U32 key;
+	U64 key;
     int eval;
-	//int static_eval;
 	U16 move;
 	U8 depth;
 	U8 flags;
@@ -35,40 +34,35 @@ typedef struct TT_Entry TT_Entry;
 typedef struct TTP_Entry TTP_Entry;
 
 // flags
-// generation - 5 bits
-// pv node - 1 bits
 // node type - 2 bits
 
 // generation is stored as the global half move clock modulo some number
 
 // for now though generation is just the actual search depth from the it deep func inner loop
-static inline NodeType TT_GetNodeType(TT_Entry *tt) {
-	return (NodeType)(tt->flags & 3);
-}
+NodeType TT_GetNodeType(TT_Entry *tte);
+void TT_SetType(TT_Entry *tte, NodeType type);
+// TT_Entry CreateTTEntry(U64 hash, U16 move, int eval, U8 depth, NodeType type);
 
-static inline void TT_SetType(TT_Entry *tt, NodeType type) {
-	tt->flags &= ~3;
-	tt->flags |= (int)type;
+inline int TT_IsHashSame(TT_Entry *tte, U64 hash) {
+	// if (tte->key != (hash >> 32)) {
+	// 	return 0;
+	// }
+	// if (tte->middle_key != (U8)((hash >> TRANS_BITS) & 255)) {
+	// 	return 0;
+	// }
+	// return 1;
+	return tte->key == hash;
 }
-
-static inline TT_Entry CreateTTEntry(U64 hash, U16 move, int eval, U8 depth, NodeType type) {
-	TT_Entry res;
-	res.key = (U32)(hash >> 32);
-	res.move = move;
-	res.eval = eval;
-	res.depth = depth;
-	// res.static_eval = static_eval;
-	res.flags = 0;
-	TT_SetType(&res, type);
-	return res;
-}
-
 
 void TranspositionTableInit();
 void TranspositionTableTerminate();
 
-extern void TT_SetEntry(TT_Entry tte, U64 hash);
+
+extern TT_Entry probe;
 extern TT_Entry *TT_GetEntry(U64 hash);
+// extern void TT_SetEntry(TT_Entry tte, U64 hash);
+extern void TT_SetEntry(U64 hash, U16 move, int eval, U8 depth, NodeType type);
+extern void TT_Probe(U64 hash);
 
 // Pawn hash table
 #define TRANS_PAWN_BITS 5
@@ -81,3 +75,5 @@ void TTP_SetEntry(U64 hash, int eval);
 
 void TT_ClearDebugInfo();
 void TT_DebugOutput();
+double TT_GetFullness();
+int TT_GetEntryCount();

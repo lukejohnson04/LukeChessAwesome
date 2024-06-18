@@ -71,6 +71,16 @@ static inline U16 pop_count(U64 bb) {
 	return (U16)_mm_popcnt_u64(bb);
 }
 
+static inline int pop_count_32(U64 bb) {
+	return (int)_mm_popcnt_u64(bb);
+}
+
+static inline U64 pop_count_u64(U64 bb) {
+	return _mm_popcnt_u64(bb);
+}
+
+
+
 static inline U16 lsb(U64 bb) {
 #if defined(__GNUC__)
 	return __builtin_ctzll(bb);
@@ -81,6 +91,17 @@ static inline U16 lsb(U64 bb) {
 #endif
 }
 
+static inline U32 lsb_u32(U64 bb) {
+#if defined(__GNUC__)
+	return __builtin_ctzll(bb);
+#elif defined(_MSC_VER)
+	unsigned long idx = 0;
+	_BitScanForward64(&idx, bb);
+	return idx;
+#endif
+}
+
+
 static inline void pop_lsb_discard(U64* bb) {
 	*bb &= (*bb - 1);
 }
@@ -90,6 +111,13 @@ static inline U16 pop_lsb(U64* bb) {
 	*bb &= *bb - 1;
 	return a;
 }
+
+static inline U32 pop_lsb_u32(U64* bb) {
+	U32 a = lsb_u32(*bb);
+	*bb &= *bb - 1;
+	return a;
+}
+
 
 static inline void DebugOutputBB(U64 bb) {
 	printf("\n");

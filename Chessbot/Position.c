@@ -6,7 +6,6 @@
 #include <inttypes.h>
 #include <assert.h>
 
-#include "c_array.h"
 #include "Magic.h"
 #include "Zoborist.h"
 #include "Evaluate.h"
@@ -296,8 +295,8 @@ void DebugOutputPosition(Position *pos) {
 		}
 	}
 	printf("\n");
-	printf("Hash: 0x%lld" PRIx64 "\n", pos->st->hash);
-	printf("Pawn: 0x%lld" PRIx64 "\n", pos->st->hash_pawns);
+	printf("Hash: 0x%llu" PRIx64 "\n", pos->st->hash);
+	printf("Pawn: 0x%llu" PRIx64 "\n", pos->st->hash_pawns);
 	printf("\n");
 }
 
@@ -631,7 +630,15 @@ void PositionMakeMove(Position* pos, U16 move) {
 	U16 special_type = get_special_type(move);
 
 	pos->st++;
-	MakeState(pos->st);
+	// MakeState(pos->st);
+	pos->st->is_check=0;
+	pos->st->en_passant_square=0;
+	pos->st->blockers_for_king[WHITE] = 0ULL;
+	pos->st->blockers_for_king[BLACK] = 0ULL;
+	pos->st->captured_piece = PIECE_NONE;
+	pos->st->static_eval = EVAL_NONE;
+	pos->st->en_passant_square=0;
+
 	// copy old hash over as a starting point
 	pos->st->hash = 		(pos->st-1)->hash;
 	pos->st->hash_pawns = 	(pos->st-1)->hash_pawns;
@@ -682,6 +689,8 @@ void PositionMakeMove(Position* pos, U16 move) {
 			pos->st->captured = 1;
 			pos->st->captured_piece = PositionGetPiece(pos, to);
 			RemovePiece(pos, to);
+		} else {
+			pos->st->captured=0;
 		}
 	}
 
@@ -936,8 +945,6 @@ Moves PositionGenerateEvasions(Position* position, Color turn) {
 
 
 	//const U64 controlled = PositionGetControlBB(position, !turn);
-	
-	const U64 enemies = position->colorBB[!turn];
 	//PositionGenerateKingMoves(position, &moves, position->turn, poss_squares);
 	// king captures and evasions
 	{
@@ -1029,7 +1036,7 @@ Moves PositionGenerateMoves(Position* position, Color turn, MoveType type) {
 	// king and pawn are the only pieces capable of generating illegal moves - for now
 	// pawns can move to any square that doesn't also have a piece of the same color on it
 	if (type == MOVE_TYPE_CHECK || type == MOVE_TYPE_THREAT) {
-		U64 pieces_no_king = position->pieceBB[ANY] ^ square_bb(position->king_squares[!turn]);
+		// U64 pieces_no_king = position->pieceBB[ANY] ^ square_bb(position->king_squares[!turn]);
 		U64 pawn_check_bb = PawnControlBB[turn][position->king_squares[!turn]];
 		GeneratePawnMoves(position, turn, &moves, target | pawn_check_bb);
 		PositionRemoveIllegalMoves(position, &moves);

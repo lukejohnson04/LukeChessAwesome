@@ -28,7 +28,6 @@
 
 
 
-
 // first 12 bits are from and to in a move
 // the last 4 bits are flags. promotion can be represented in 2 bits
 // 0000
