@@ -5,41 +5,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-U64 bishop_attacks[64][512];
-U64 rook_attacks[64][4096];
-
-U64 piece_attacks[7][64];
-
-U64 bishop_pseudo_attacks[64];
-U64 rook_pseudo_attacks[64];
-
-// using plain magic bitboards, there are 512 possible
-// bishop subsets and 4096 possible rook subsets
-// U64 rook_attack_table[102400];
-// U64 bishop_attack_table[5248];
-
-const int bishop_occupancy_table[64] = {
-	6, 5, 5, 5, 5, 5, 5, 6,
-	5, 5, 5, 5, 5, 5, 5, 5,
-	5, 5, 7, 7, 7, 7, 5, 5,
-	5, 5, 7, 9, 9, 7, 5, 5,
-	5, 5, 7, 9, 9, 7, 5, 5,
-	5, 5, 7, 7, 7, 7, 5, 5,
-	5, 5, 5, 5, 5, 5, 5, 5,
-	6, 5, 5, 5, 5, 5, 5, 6
-};
-
-
-const int rook_occupancy_table[64] = {
-	12, 11, 11, 11, 11, 11, 11, 12,
-	11, 10, 10, 10, 10, 10, 10, 11,
-	11, 10, 10, 10, 10, 10, 10, 11,
-	11, 10, 10, 10, 10, 10, 10, 11,
-	11, 10, 10, 10, 10, 10, 10, 11,
-	11, 10, 10, 10, 10, 10, 10, 11,
-	11, 10, 10, 10, 10, 10, 10, 11,
-	12, 11, 11, 11, 11, 11, 11, 12
-};
 
 typedef struct Magic {
 	U64 *ptr;
@@ -48,148 +13,20 @@ typedef struct Magic {
 	int shift; // shift right (how many bits the square uses)
 } Magic;
 
-U32 MagicCalcIndex(Magic *_num, U64 occupied) {
+inline U32 MagicCalcIndex(Magic *_num, U64 occupied) {
 	return (U32)(((occupied & _num->mask) * _num->magic) >> _num->shift);
 }
 
+U64 piece_attacks[7][64];
 
+Magic magics_bishop[64];
+Magic magics_rook[64];
 
-// U64 bishop_magic[64];
-// U64 rook_magic[64];
-
-const U64 bishop_magic[] = {
-	0x40040844404084ULL	 ,
-	0x2004208a004208ULL	 ,
-	0x10190041080202ULL	 ,
-	0x108060845042010ULL ,
-	0x581104180800210ULL ,
-	0x2112080446200010ULL,
-	0x1080820820060210ULL,
-	0x3c0808410220200ULL ,
-	0x4050404440404ULL	 ,
-	0x21001420088ULL	 ,
-	0x24d0080801082102ULL,
-	0x1020a0a020400ULL	 ,
-	0x40308200402ULL	 ,
-	0x4011002100800ULL	 ,
-	0x401484104104005ULL ,
-	0x801010402020200ULL ,
-	0x400210c3880100ULL	 ,
-	0x404022024108200ULL ,
-	0x810018200204102ULL ,
-	0x4002801a02003ULL	 ,
-	0x85040820080400ULL	 ,
-	0x810102c808880400ULL,
-	0xe900410884800ULL	 ,
-	0x8002020480840102ULL,
-	0x220200865090201ULL ,
-	0x2010100a02021202ULL,
-	0x152048408022401ULL ,
-	0x20080002081110ULL	 ,
-	0x4001001021004000ULL,
-	0x800040400a011002ULL,
-	0xe4004081011002ULL	 ,
-	0x1c004001012080ULL	 ,
-	0x8004200962a00220ULL,
-	0x8422100208500202ULL,
-	0x2000402200300c08ULL,
-	0x8646020080080080ULL,
-	0x80020a0200100808ULL,
-	0x2010004880111000ULL,
-	0x623000a080011400ULL,
-	0x42008c0340209202ULL,
-	0x209188240001000ULL ,
-	0x400408a884001800ULL,
-	0x110400a6080400ULL	 ,
-	0x1840060a44020800ULL,
-	0x90080104000041ULL	 ,
-	0x201011000808101ULL ,
-	0x1a2208080504f080ULL,
-	0x8012020600211212ULL,
-	0x500861011240000ULL ,
-	0x180806108200800ULL ,
-	0x4000020e01040044ULL,
-	0x300000261044000aULL,
-	0x802241102020002ULL ,
-	0x20906061210001ULL	 ,
-	0x5a84841004010310ULL,
-	0x4010801011c04ULL	 ,
-	0xa010109502200ULL	 ,
-	0x4a02012000ULL		 ,
-	0x500201010098b028ULL,
-	0x8040002811040900ULL,
-	0x28000010020204ULL	 ,
-	0x6000020202d0240ULL ,
-	0x8918844842082200ULL,
-	0x4010011029020020ULL
-};
-
-const U64 rook_magic[] = {
-	0x8a80104000800020ULL,
-	0x140002000100040ULL ,
-	0x2801880a0017001ULL ,
-	0x100081001000420ULL ,
-	0x200020010080420ULL ,
-	0x3001c0002010008ULL ,
-	0x8480008002000100ULL,
-	0x2080088004402900ULL,
-	0x800098204000ULL	 ,
-	0x2024401000200040ULL,
-	0x100802000801000ULL ,
-	0x120800800801000ULL ,
-	0x208808088000400ULL ,
-	0x2802200800400ULL	 ,
-	0x2200800100020080ULL,
-	0x801000060821100ULL ,
-	0x80044006422000ULL	 ,
-	0x100808020004000ULL ,
-	0x12108a0010204200ULL,
-	0x140848010000802ULL ,
-	0x481828014002800ULL ,
-	0x8094004002004100ULL,
-	0x4010040010010802ULL,
-	0x20008806104ULL	 ,
-	0x100400080208000ULL ,
-	0x2040002120081000ULL,
-	0x21200680100081ULL	 ,
-	0x20100080080080ULL	 ,
-	0x2000a00200410ULL	 ,
-	0x20080800400ULL	 ,
-	0x80088400100102ULL	 ,
-	0x80004600042881ULL	 ,
-	0x4040008040800020ULL,
-	0x440003000200801ULL ,
-	0x4200011004500ULL	 ,
-	0x188020010100100ULL ,
-	0x14800401802800ULL	 ,
-	0x2080040080800200ULL,
-	0x124080204001001ULL ,
-	0x200046502000484ULL ,
-	0x480400080088020ULL ,
-	0x1000422010034000ULL,
-	0x30200100110040ULL	 ,
-	0x100021010009ULL	 ,
-	0x2002080100110004ULL,
-	0x202008004008002ULL ,
-	0x20020004010100ULL	 ,
-	0x2048440040820001ULL,
-	0x101002200408200ULL ,
-	0x40802000401080ULL	 ,
-	0x4008142004410100ULL,
-	0x2060820c0120200ULL ,
-	0x1001004080100ULL	 ,
-	0x20c020080040080ULL ,
-	0x2935610830022400ULL,
-	0x44440041009200ULL	 ,
-	0x280001040802101ULL ,
-	0x2100190040002085ULL,
-	0x80c0084100102001ULL,
-	0x4024081001000421ULL,
-	0x20030a0244872ULL	 ,
-	0x12001008414402ULL	 ,
-	0x2006104900a0804ULL ,
-	0x1004081002402ULL
-};
+U64 bishop_occupancies[64];
+U64 rook_occupancies[64];
+U64 rook_attacks[64][4096];
+U64 rook_attack_table[102400];
+U64 bishop_attack_table[5248];
 
 
 U64 bishop_occupancy(U16 pos) {
@@ -327,29 +164,24 @@ U64 gen_magic_number() {
 
 // Helper function called at beginning of program. Finds magic numbers for both
 // Bishop and Rook for every single square
-U64 find_magic_number(U16 square, int relevant_bits, PieceType pt) {
+Magic find_magic(U16 square, PieceType pt) {
 	// Every possible subset
-	// PS: NONE OF THIS MEMORY EVER GETS FREED LMAO
-	U64 *occupancies		= malloc(sizeof(U64) * 4096);
-	U64 *attacks			= malloc(sizeof(U64) * 4096);
-	U64 *used_attacks		= malloc(sizeof(U64) * 4096);
+	U64 occupancies[4096];
+	U64 attacks[4096];
+	U64 used_attacks[4096];
 
-	if (occupancies == NULL || attacks == NULL || used_attacks == NULL) {
-		printf("Couldn't allocate enough space to generate magic numbers!!");
-		if (occupancies) free(occupancies);
-		if (attacks) free(attacks);
-		if (used_attacks) free(used_attacks);
-		return 0ULL;
-	}
-	
 	U64 attack_mask;
 	if (pt == BISHOP) {
-		attack_mask = bishop_pseudo_attacks[square];
+		attack_mask = bishop_occupancies[square];
 	} else {
-		attack_mask = rook_pseudo_attacks[square];
+		attack_mask = rook_occupancies[square];
 	}
-	// there are 2^n possible subsets to run on
+	int relevant_bits = pop_count(pt == ROOK ? rook_occupancies[square] : bishop_occupancies[square]);
+	Magic res;
+	res.shift = 64 - relevant_bits;
+	res.mask = (pt == ROOK ? rook_occupancies[square] : bishop_occupancies[square]);
 	int indices = (1 << relevant_bits);
+
 	// run through and initialize literally every possible subset
 	for (int i = 0; i < indices; i++) {
 		occupancies[i] = set_occupancy(i, relevant_bits, attack_mask);
@@ -359,54 +191,62 @@ U64 find_magic_number(U16 square, int relevant_bits, PieceType pt) {
 			attacks[i] = gen_attacks_rook(square, occupancies[i]);
 		}
 	}
+
 	// generate magic number candidates until we find one that works
 	for (int count = 0; count < 100000000; count++) {
-		U64 magic = gen_magic_number();
+		res.magic = gen_magic_number();
 		// need at least 6 leftmost bits i suppose..?
-		if (pop_count((attack_mask * magic) & 0xFF00000000000000) < 6) {
+		if (pop_count((attack_mask * res.magic) & 0xFF00000000000000) < 6) {
 			continue;
 		}
-		// 2. multiply key by magic number to obtain index hashing. here we generate them using trial and error
 		
 		memset(used_attacks, 0ULL, sizeof(U64) * 4096);
 		int success = 1;
 		// check if it works with every single subset
 		for (int subset = 0; subset < indices; subset++) {
 			// Note: bit shift the key (64-n). In this case, relevant bits is n
-			uint32_t magic_index = (uint32_t)((occupancies[subset] * magic) >> (64 - relevant_bits));
-			// here is where we check if it actually works or not
-			// we check if the generated index already has a value. if it does,
-			// that means there was a collision, and it isn't a perfect hash.
+			U32 magic_index = MagicCalcIndex(&res,rook_occupancies[square]);
+			// (U32)(((occupied & _num->mask) * _num->magic) >> _num->shift);
+			magic_index = (U32)((occupancies[subset] * res.magic) >> (64 - relevant_bits));
 			if (used_attacks[magic_index] != 0ULL) {
 				success = 0;
 				break;
-			} else {
-				used_attacks[magic_index] = attacks[subset];
 			}
+
+			used_attacks[magic_index] = attacks[subset];
 		}
 		if (success) {
-			free(occupancies);
-			free(attacks);
-			free(used_attacks);
-			return magic;
+			return res;
 		}
 	}
 	printf("Something catastrophic has occurred\n");
-	free(occupancies);
-	free(attacks);
-	free(used_attacks);
-	return 0ULL;
+	return res;
 }
 
 
 
 
 void GenMagicNumbers() {
-	// // init numbers
-	// for (U16 sqr = a8; sqr <= h1; sqr++) {
-	// 	rook_magic[sqr] = find_magic_number(sqr, pop_count(rook_pseudo_attacks[sqr]), ROOK);
-	// 	bishop_magic[sqr] = find_magic_number(sqr, pop_count(bishop_pseudo_attacks[sqr]), BISHOP);
-	// }
+	// init numbers
+	U64 *last_magic = rook_attack_table;
+	for (U16 sqr = a8; sqr <= h1; sqr++) {
+		Magic magic = find_magic(sqr, ROOK);
+		magic.ptr = last_magic;
+		last_magic += (1ULL << (64-magic.shift));
+		magics_rook[sqr] = magic;
+	}
+	last_magic = bishop_attack_table;
+	// printf("\n");
+	for (U16 sqr = a8; sqr <= h1; sqr++) {
+		Magic magic = find_magic(sqr, BISHOP);
+		if (magics_bishop[sqr].shift > magic.shift) {
+			continue;
+		}
+		// printf("0x%llxULL\n", magic.magic);
+		magic.ptr = last_magic;
+		last_magic += (1ULL << (64-magic.shift));
+		magics_bishop[sqr] = magic;
+	}
 }
 
 
@@ -457,54 +297,65 @@ static void InitPieceAttacks(int sqr) {
 
 void MagicInit() {
 	for (U16 sqr = a8; sqr <= h1; sqr++) {
-		bishop_pseudo_attacks[sqr] = bishop_occupancy(sqr);
-		rook_pseudo_attacks[sqr] = rook_occupancy(sqr);
+		bishop_occupancies[sqr] = bishop_occupancy(sqr);
+		rook_occupancies[sqr] = rook_occupancy(sqr);
 		// initialize piece attacks
 		InitPieceAttacks(sqr);
 	}
-	// GenMagicNumbers();
+
+	GenMagicNumbers();
+	// for (int i=0; i<100; i++) {
+	// 	GenMagicNumbers();
+	// }
 	// init sliding pieces
 	// rook first
+	U64 *rook_ptr = rook_attack_table;
+	U64 *bishop_ptr = bishop_attack_table;
 	for (U16 sqr = a8; sqr <= h1; sqr++) {
-		U64 mask_rook = rook_pseudo_attacks[sqr];
-		U64 mask_bishop = bishop_pseudo_attacks[sqr];
+		U64 mask_rook = rook_occupancies[sqr];
+		U64 mask_bishop = bishop_occupancies[sqr];
 		// fill up the actual attack structure
-		int rook_relevant_bits = pop_count(mask_rook);
-		int bishop_relevant_bits = pop_count(mask_bishop);
+		int rook_relevant_bits = 64-magics_rook[sqr].shift;
+		int bishop_relevant_bits = 64-magics_bishop[sqr].shift;
 
 		int rook_indices = 1 << rook_relevant_bits;
-		int bishop_indices = 1 << bishop_relevant_bits;
-		
+		int bishop_indices = 1 << bishop_relevant_bits;		
+
 		for (int ind = 0; ind < rook_indices; ind++) {
 			// rook
 			U64 occupancy = set_occupancy(ind, rook_relevant_bits, mask_rook);
-			int magic_index = (int)((occupancy * rook_magic[sqr]) >> (64 - rook_relevant_bits));
-			rook_attacks[sqr][magic_index] = gen_attacks_rook(sqr, occupancy);
+			int magic_index = (int)((occupancy * magics_rook[sqr].magic) >> (64 - rook_relevant_bits));
+			*(magics_rook[sqr].ptr+magic_index) = gen_attacks_rook(sqr, occupancy);
 		} for (int ind = 0; ind < bishop_indices; ind++) {
 			// bishop
 			U64 occupancy = set_occupancy(ind, bishop_relevant_bits, mask_bishop);
-			int magic_index = (int)((occupancy * bishop_magic[sqr]) >> (64 - bishop_relevant_bits));
-			bishop_attacks[sqr][magic_index] = gen_attacks_bishop(sqr, occupancy);
+			int magic_index = (int)((occupancy * magics_bishop[sqr].magic) >> (64 - bishop_relevant_bits));
+			*(magics_bishop[sqr].ptr+magic_index) = gen_attacks_bishop(sqr, occupancy);
 		}
 	}
+
+	int rook_table_size=0;
+	U64 *r_att=rook_attack_table;
+	for (int i=0; i<64; i++) {
+		rook_table_size += (1 << (64-magics_rook[i].shift));
+		r_att += (1ULL << (64-magics_rook[i].shift));
+	}
+
+	int bishop_table_size=0;
+	U64 *b_att=rook_attack_table;
+	for (int i=0; i<64; i++) {
+		bishop_table_size += (1 << (64-magics_bishop[i].shift));
+		b_att += (1ULL << (64-magics_bishop[i].shift));
+	}
+	// printf("Rook table size %d\nBishop table size %d\n",rook_table_size,bishop_attack_table)
 }
 
 inline U64 get_bishop_attacks(U16 sqr, U64 occupancy) {
-	// if we do this we get just the subset / raw data of occupiers
-	occupancy &= bishop_pseudo_attacks[sqr];
-	// remember to get the index its the occupancy
-	occupancy *= bishop_magic[sqr];
-	occupancy >>= (64 - bishop_occupancy_table[sqr]);
-	return bishop_attacks[sqr][occupancy];
+	return magics_bishop[sqr].ptr[MagicCalcIndex(&magics_bishop[sqr],occupancy)];
 }
 
 
 inline U64 get_rook_attacks(U16 sqr, U64 occupancy) {
-	// if we do this we get just the subset / raw data of occupiers
-	occupancy &= rook_pseudo_attacks[sqr];
-	// remember to get the index its the occupancy
-	occupancy *= rook_magic[sqr];
-	occupancy >>= (64 - rook_occupancy_table[sqr]);
-	return rook_attacks[sqr][occupancy];
+	return magics_rook[sqr].ptr[MagicCalcIndex(&magics_rook[sqr],occupancy)];
 }
 

@@ -10,6 +10,7 @@
         "xoshiro256plusplus.h": "c",
         "string.h": "c",
         "findbestmove.h": "c",
-        "windows.h": "c"
+        "windows.h": "c",
+        "types.h": "c"
     }
 }

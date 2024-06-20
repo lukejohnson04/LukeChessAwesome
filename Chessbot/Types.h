@@ -25,6 +25,9 @@
 #define INF 9999999
 #define INF_FLOOR (9999999 - MAX_DEPTH)
 
+#define MAX(a,b) (((a)>(b))?(a):(b))
+#define MIN(a,b) (((a)<(b))?(a):(b))
+
 
 
 

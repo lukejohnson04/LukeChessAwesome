@@ -690,7 +690,7 @@ void PositionMakeMove(Position* pos, U16 move) {
 			pos->st->captured_piece = PositionGetPiece(pos, to);
 			RemovePiece(pos, to);
 		} else {
-			pos->st->captured=0;
+			pos->st->captured = 0;
 		}
 	}
 
@@ -759,6 +759,7 @@ void PositionMakeMove(Position* pos, U16 move) {
 	pos->st->is_check = PositionIsCheck(pos, pos->turn);
 	// update controlled squares
 	//RecalculateControlSquares(pos);
+	pos->piece_count_total = pos->piece_count[WHITE*7] + pos->piece_count[BLACK*7] - (2 + pos->piece_count[PAWN + WHITE*7] + pos->piece_count[PAWN + BLACK*7]);
 	pos->ply++;
 }
 
@@ -800,7 +801,8 @@ void PositionUnmakeMove(Position *pos) {
 	pos->king_squares[1] = pos->st->king_squares[1];
 	pos->st->hash = old_hash;
 	pos->st->hash_pawns = old_hash_pawns;
-	
+
+	pos->piece_count_total = pos->piece_count[WHITE*7] + pos->piece_count[BLACK*7] - (2 + pos->piece_count[PAWN + WHITE*7] + pos->piece_count[PAWN + BLACK*7]);
 	pos->ply--;
 }
 
@@ -1013,11 +1015,10 @@ static inline void PositionGenerateKingMoves(Position *position, Moves *moves, C
 
 // TODO: different protocol for generating moves based on whether you're in check or not
 Moves PositionGenerateMoves(Position* position, Color turn, MoveType type) {
-	if (position->st->is_check) {
+	if (position->st->is_check || type == MOVE_TYPE_EVASION) {
 		return PositionGenerateEvasions(position, turn);
 	}
 
-	const U64 controlled = PositionGetControlBB(position, !turn);
 	Moves moves;
 	moves.count = 0;
 	
@@ -1042,6 +1043,7 @@ Moves PositionGenerateMoves(Position* position, Color turn, MoveType type) {
 		PositionRemoveIllegalMoves(position, &moves);
 		if (type == MOVE_TYPE_THREAT) {
 			// generate king captures
+			const U64 controlled = PositionGetControlBB(position, !turn);
 			PositionGenerateKingMoves(position, &moves, turn, target & (~controlled));
 		}
 
@@ -1060,6 +1062,7 @@ Moves PositionGenerateMoves(Position* position, Color turn, MoveType type) {
 		if (type != MOVE_TYPE_CAPTURE) {
 			GenerateCastlingMoves(position, turn, &moves);
 		}
+		const U64 controlled = PositionGetControlBB(position, !turn);
 		PositionGenerateKingMoves(position, &moves, turn, target & (~controlled));
 
 		PositionGeneratePieceMoves(position, &moves, KNIGHT, turn, target);

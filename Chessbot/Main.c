@@ -66,16 +66,16 @@ void ReadMoves(Position *position, char* data) {
 
     int moves = 0;
     while (*it != '0' && *it != '\0') {
-        U16 from_col = it[0] - 'a';
-        U16 from_row = -(it[1] - '8');
+        const U16 from_col = it[0] - 'a';
+        const U16 from_row = -(it[1] - '8');
+        const U16 to_row = -(it[3] - '8');
+        const U16 to_col = it[2] - 'a';
+        
         U16 from = from_row * 8 + from_col;
-        U16 to_col = it[2] - 'a';
-        U16 to_row = -(it[3] - '8');
         U16 to = to_row * 8 + to_col;
 
         U16 move = CreateMove(from, to);
-        if (it[4] == 'q' || it[4] == 'n' || it[4] == 'b' || it[4] == 'r') {
-            // knight letter is n or k?
+        if (it[4] > 'a' && it[4] < 'z') {
             if (it[4] == 'q') {
                 move |= PROMOTE_QUEEN;
             }
@@ -90,16 +90,13 @@ void ReadMoves(Position *position, char* data) {
             }
             move |= PROMOTION;
             it++;
-        } else {
-            if (((position->st->castling_rights & WHITE_CASTLE_KINGSIDE) && from == e1 && to == g1) ||
-                ((position->st->castling_rights & WHITE_CASTLE_QUEENSIDE) && from == e1 && to == c1) ||
-                ((position->st->castling_rights & BLACK_CASTLE_KINGSIDE) && from == e8 && to == g8) ||
-                ((position->st->castling_rights & BLACK_CASTLE_QUEENSIDE) && from == e8 && to == c8)) {
-                move |= CASTLING;
-            }
-            if (position->st->en_passant_square && PositionGetPiece(position, from) == PAWN && to == position->st->en_passant_square) {
-                move |= EN_PASSANT;
-            }
+        } else if (position->st->en_passant_square && PositionGetPiece(position, from) == PAWN && to == position->st->en_passant_square) {
+            move |= EN_PASSANT;
+        } else if ((from == e1 && to == g1 && (position->st->castling_rights & WHITE_CASTLE_KINGSIDE)) ||
+            (from == e1 && to == c1 && (position->st->castling_rights & WHITE_CASTLE_QUEENSIDE)) ||
+            (from == e8 && to == g8 && (position->st->castling_rights & BLACK_CASTLE_KINGSIDE)) ||
+            (from == e8 && to == c8 && (position->st->castling_rights & BLACK_CASTLE_QUEENSIDE))) {
+            move |= CASTLING;
         }
 
         PositionMakeMove(position, move);
@@ -205,7 +202,9 @@ int main() {
                 ReadMoves(GetSearchPosition(), it);
             }
             //go(&position);
+        #ifdef DEBUG
             DebugOutputPosition(GetSearchPosition());
+        #endif
             fflush(stdout);
         } else if (strncmp(it, "mscore", 6)==0) {
             DebugOutputMoveScores();
@@ -308,8 +307,14 @@ int main() {
             fclose(fp);
         } else if (strncmp(it, "debug", 5) == 0) {
             it += 6;
-            Moves moves = PositionGenerateMoves(GetSearchPosition(),GetSearchPosition()->turn,MOVE_TYPE_THREAT);
-            DebugMoves(moves);
+            PositionMakeMove(GetSearchPosition(),CreateMove(g1,f3));
+            PositionMakeMove(GetSearchPosition(),CreateMove(g8,f6));
+            PositionMakeMove(GetSearchPosition(),CreateMove(f3,g1));
+            PositionMakeMove(GetSearchPosition(),CreateMove(f6,g8));
+            PositionMakeMove(GetSearchPosition(),CreateMove(g1,f3));
+            // PositionMakeMove(GetSearchPosition(),CreateMove(g7,g6));
+            int rep = IsRepititionWithinSearch(GetSearchPosition(),1);
+            printf("Is repitition: %d\n",rep);
             
             fflush(stdout);
         } else if (strncmp(it, "eval", word.len) == 0) {
@@ -333,6 +338,7 @@ int main() {
             static_evaluate(&debug_position);
         } else if (strncmp(it,"ucinewgame",10)==0) {
             TranspositionTableInit();
+            //printf("Reset transposition table");
         } else if (strncmp(it, "ttperft", word.len) == 0) {
             int depth = 0;
             it +=8;

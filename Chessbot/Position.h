@@ -84,11 +84,15 @@ static inline int IsRepitition(Position *position, int count) {
 	return 0;
 }
 
+void DebugOutputPosition(Position *pos);
 static inline int IsRepititionWithinSearch(Position *position, int start_ply) {
-	for (int ply = start_ply; ply<position->ply; ply += 2) {
+	int ply = start_ply;
+	while (ply < position->ply) {
 		if (position->st->hash == position->states[ply].hash) {
+			// DebugOutputPosition(position);
 			return 1;
 		}
+		ply++;
 	}
 	return 0;
 }

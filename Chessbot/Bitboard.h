@@ -29,6 +29,10 @@
 #define fileBB(num) (FileABB << ((num)))
 
 
+#define rank_of_sqr(sqr) (rankBB(sqr/8))
+#define file_of_sqr(sqr) (fileBB(sqr%8))
+
+
 // not A file constant
 extern const U64 not_a_file;
 
@@ -79,6 +83,10 @@ static inline U64 pop_count_u64(U64 bb) {
 	return _mm_popcnt_u64(bb);
 }
 
+
+// pext instructions
+#include <immintrin.h>
+#define pext(a,b) _pext_u64(a,b)
 
 
 static inline U16 lsb(U64 bb) {

@@ -2,9 +2,6 @@
 
 #include "Position.h"
 #include "assert.h"
-#define MAX(a,b) (((a)>(b))?(a):(b))
-#define MIN(a,b) (((a)<(b))?(a):(b))
-
 
 #define OPENING 0
 #define MIDDLEGAME 1
