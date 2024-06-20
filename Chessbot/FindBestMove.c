@@ -134,8 +134,8 @@ inline void stop_search_threads() {
     printf("%d principal variation searches\n",pvSearches);
     printf("%d transpositions\n",transpositions);
     printf("%d missed windows\n",missed_windows);
-    TT_DebugOutput();
 #endif
+    TT_DebugOutput();
 
     // printf("%d pawn transpositions out of %d retrievals\n",pawn_transpositions,pawn_retrievals);
     fflush(stdout);
@@ -651,7 +651,6 @@ void DebugOutputMoveScores() {
     int move_type = MOVE_TYPE_NORMAL;
     Moves moves = PositionGenerateMoves(GetSearchPosition(), GetSearchPosition()->turn, move_type);
 
-
     if (moves.count == 0) {
         printf("No legal moves.\n");
     } else {
@@ -691,9 +690,17 @@ static int zwSearch(SearchProps *search, int beta, int depth, int is_null_move, 
     Position *pos = search->pos;
     total_searched++;
 
-    if (extensions < 16 && pos->st->is_check) {
-        extensions++;
-        depth++;
+    if (extensions < 16) {
+        if (pos->st->is_check) {
+            extensions++;
+            depth++;
+        } else if (search->ply && PositionGetPiece(pos,to_sqr(pos->st->last_move)) == PAWN) {
+            int rank = (to_sqr(pos->st->last_move)/8);
+            if (rank == 1 || rank == 6) {
+                extensions++;
+                depth++;
+            }
+        }
     }
 
     if (depth <= 0) {
@@ -778,9 +785,9 @@ static int zwSearch(SearchProps *search, int beta, int depth, int is_null_move, 
                 R++;
             } else {
                 R += depth / 3;
-                if (move_scores[ind].score < 100) {
-                    R++;
-                }
+                // if (move_scores[ind].score < 100) {
+                //     R++;
+                // }
             }
         }
 
@@ -812,16 +819,14 @@ static int zwSearch(SearchProps *search, int beta, int depth, int is_null_move, 
     }
 
     {
-        if (depth >= 2) {
-            NodeType type = fail_high ? BOUND_LOWER : BOUND_UPPER;
-            int stored_eval;
-            if (fail_high) {
-                stored_eval = beta;
-            } else {
-                stored_eval = beta - 1;
-            }
-            TT_SetEntry(pos->st->hash, best_move, stored_eval, (U8)depth, type);
+        NodeType type = fail_high ? BOUND_LOWER : BOUND_UPPER;
+        int stored_eval;
+        if (fail_high) {
+            stored_eval = beta;
+        } else {
+            stored_eval = beta - 1;
         }
+        TT_SetEntry(pos->st->hash, best_move, stored_eval, (U8)depth, type);
         if (fail_high) {
             return beta;
         }
@@ -847,11 +852,18 @@ static int Search(SearchProps *search, int alpha, int beta, int depth, int null_
     total_searched++;
     pvSearches++;
 
-    if (extensions < 16 && pos->st->is_check) {
-        extensions++;
-        depth++;
+    if (extensions < 16) {
+        if (pos->st->is_check) {
+            extensions++;
+            depth++;
+        } else if (search->ply && PositionGetPiece(pos,to_sqr(pos->st->last_move)) == PAWN) {
+            int rank = (to_sqr(pos->st->last_move)/8);
+            if (rank == 1 || rank == 6) {
+                extensions++;
+                depth++;
+            }
+        }
     }
-
     if (depth <= 0) {
         return Quiescence(search, alpha, beta, 0);
     }

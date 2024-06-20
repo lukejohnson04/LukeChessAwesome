@@ -48,6 +48,8 @@ extern const U64 not_ab_file;
 extern const U64 black_half;
 extern const U64 white_half;
 
+// extern const U64 
+
 
 
 enum {
