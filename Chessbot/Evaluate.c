@@ -181,6 +181,7 @@ void EvalSystemInit() {
 
     for (int sqr=a8; sqr<=h1; sqr++) {
         king_attack_ring[sqr] = 0ULL;
+        king_attack_ring[sqr] = piece_attacks[KING][sqr];
         for (int sqr2=a8; sqr2<=h1; sqr2++) {
             chebyshev_dist[sqr][sqr2] = get_chebyshev_dist((U16)sqr, (U16)sqr2);
             in_attack_range[sqr][sqr2] = is_near((U16)sqr, (U16)sqr2);
@@ -277,12 +278,12 @@ static inline int DistanceToCenter(U16 king_pos) {
 
 // we should probably give a point for pawns
 const int piece_attack_strength[PIECE_COUNT] = {
-    4,
     0,
-    22,
-    21,
-    31,
-    54,
+    0,
+    2,
+    2,
+    3,
+    5,
     0
 };
 
@@ -322,7 +323,6 @@ inline int FlatEvalfuate(Position *pos) {
     }
     return material[pos->turn] - material[!pos->turn];
 }
-
 
 inline int FlatEvaluate(Position *pos) {
     int opening[2] = {0};
@@ -368,24 +368,25 @@ inline int FlatEvaluate(Position *pos) {
                 int passed = (passed_pawn_squares[color][sqr] & pawns[!color]) == 0;
                 opening[color] += passed * 30;
                 endgame[color] += passed * 250;
-                // connected passed pawns
             }
         }
     }
 
     U64 outposts[2] = {0};
+    U64 holes[2] = {0};
     for (Color color=WHITE;color<=BLACK;color++) {
-        outposts[color] = pawn_control[color] & (color == WHITE ? black_half : white_half);
+        outposts[color] = (~pos->colorBB[color]) & (pawn_control[color] & (color == WHITE ? black_half : white_half)) & ~(pawn_control[!color]);
+        holes[color] = outposts[color];
         U64 iter = outposts[color];
         while (iter) {
             U16 sqr = pop_lsb(&iter);
             if (neighbor_file_spans[color][sqr] & pawns[!color]) {
-                outposts[color] ^= square_bb(sqr);
+                holes[color] ^= square_bb(sqr);
             }
         }
+        outposts[color] ^= holes[color];
     }
-    // DebugOutputBB()
-
+    
     // Knights
     for (Color color=WHITE;color<=BLACK;color++) {
         U64 knights=pos->pieceBB[KNIGHT] & pos->colorBB[color];
@@ -400,22 +401,25 @@ inline int FlatEvaluate(Position *pos) {
             control[color] |= attacks;
 
             // bonus for outposts and bonus for attacking an outpost
-            opening[color] += (get_bit(outposts[color],sqr) != 0) * 60;
-            opening[color] += (pop_count_32(attacks & outposts[color])) * 25;
-            // printf("Outpost bonus: %d\n",(get_bit(outposts[color],sqr) != 0) * 40);
-            // printf("Outpost attack bonus: %d\n",(pop_count_32(attacks & outposts[color])) * 20);
-            // attacks &= (~pos->colorBB[color]);
+            opening[color] += (get_bit(outposts[color],sqr) != 0) * 45;
+            opening[color] += (pop_count_32(attacks & outposts[color])) * 20;
+            opening[color] += (get_bit(holes[color],sqr) != 0) * 60;
+            opening[color] += (pop_count_32(attacks & holes[color])) * 25;
 
-            // opening[color] += pop_count_32(attacks) * 5;
-            // endgame[color] += pop_count_32(attacks) * 7;
+            // decrease value as pawns disappear
+            // each time a pawn is lost, the knights all decrease by 0.4 cp
+            opening[color] -= (16 - (pos->piece_count[PAWN + WHITE*7] + pos->piece_count[PAWN + BLACK*7])) * 4;
 
-            // int king_attacks_close = pop_count_32(attacks & king_attack_boxes[pos->king_squares[!color]]);
-            // int king_attacks_far = pop_count_32(attacks & king_attack_ring[pos->king_squares[!color]]);
-            // // king_attack_points[color] += king_attacks_close * piece_attack_strength[KNIGHT]*2;
-            // // king_attack_points[color] += king_attacks_far * piece_attack_strength[KNIGHT];
-            // king_attack_points[color] += (king_attacks_close+king_attacks_far) * piece_attack_strength[KNIGHT];
-            // king_attacks[color] += (king_attacks_close + king_attacks_far >= 2) ? 1 : 0;
-            // outpost
+            int attack_score = pop_count_32(attacks & king_attack_ring[pos->king_squares[!color]]);
+            int mult;
+            if (attack_score) {
+                mult = 2;
+            } else {
+                attack_score = pop_count_32(attacks & attacks_bb(KNIGHT,pos->king_squares[!color],pos->pieceBB[ANY]));
+                mult = 1;
+            }
+            king_attack_points[color] += attack_score * piece_attack_strength[KNIGHT]*mult;
+            king_attacks[color] += (attack_score ? 1 : 0);
         }
     }
 
@@ -434,13 +438,26 @@ inline int FlatEvaluate(Position *pos) {
             // int king_attacks_far = pop_count_32(attacks & king_attack_ring[pos->king_squares[!color]]);
             // king_attack_points[color] += (king_attacks_close+king_attacks_far) * piece_attack_strength[BISHOP];
             // king_attacks[color] += (king_attacks_close + king_attacks_far >= 2) ? 1 : 0;
-            opening[color] += (get_bit(outposts[color],sqr) != 0) * 45;
-            opening[color] += (pop_count_32(attacks & outposts[color])) * 20;
+            opening[color] += (get_bit(outposts[color],sqr) != 0) * 40;
+            opening[color] += (pop_count_32(attacks & outposts[color])) * 15;
+            opening[color] += (get_bit(holes[color],sqr) != 0) * 50;
+            opening[color] += (pop_count_32(attacks & holes[color])) * 20;
 
             attacks &= ~pos->colorBB[color];
             int mobility = pop_count_32(attacks);
             opening[color] += mobility * 10;
             endgame[color] += mobility * 15;
+
+            int attack_score = pop_count_32(attacks & king_attack_ring[pos->king_squares[!color]]);
+            int mult;
+            if (attack_score) {
+                mult = 2;
+            } else {
+                attack_score = pop_count_32(attacks & attacks_bb(BISHOP,pos->king_squares[!color],pos->pieceBB[ANY]));
+                mult = 1;
+            }
+            king_attack_points[color] += attack_score * piece_attack_strength[BISHOP]*mult;
+            king_attacks[color] += (attack_score ? 1 : 0);
 
             // pawns on same color
         }
@@ -473,9 +490,21 @@ inline int FlatEvaluate(Position *pos) {
             // pieces it attacks
             opening[color] += attack_count * 10;
             endgame[color] += attack_count * 10;
+
+            int attack_score = pop_count_32(attacks & king_attack_ring[pos->king_squares[!color]]);
+            int mult;
+            if (attack_score) {
+                mult = 2;
+            } else {
+                attack_score = pop_count_32(attacks & attacks_bb(ROOK,pos->king_squares[!color],pos->pieceBB[ANY]));
+                mult = 1;
+            }
+            king_attack_points[color] += attack_score * piece_attack_strength[ROOK]*mult;
+            king_attacks[color] += (attack_score ? 1 : 0);
+
             // // rook on 7th
-            int seventh_bonus = (sqr / 8) == (color == WHITE ? 1 : 6);
-            opening[color] += seventh_bonus * 20;
+            // int seventh_bonus = (sqr / 8) == (color == WHITE ? 1 : 6);
+            // opening[color] += seventh_bonus * 20;
 
             // we don't really need to give it an open file bonus because it already has a bonus for the amount of moves it can make
             // // open file
@@ -521,10 +550,10 @@ inline int FlatEvaluate(Position *pos) {
             U64 attacks = attacks_bb(QUEEN,sqr,pos->pieceBB[ANY]);
             control[color] |= attacks;
 
-            // int king_attacks_close = pop_count_32(attacks & king_attack_boxes[pos->king_squares[!color]]);
-            // int king_attacks_far = pop_count_32(attacks & king_attack_ring[pos->king_squares[!color]]);
-            // king_attack_points[color] += (king_attacks_close+king_attacks_far) * piece_attack_strength[QUEEN];
-            // king_attacks[color] += (king_attacks_close + king_attacks_far >= 4) ? 1 : 0;
+            int attack_score = pop_count_32(attacks & king_attack_ring[pos->king_squares[!color]]);
+            king_attack_points[color] += attack_score * piece_attack_strength[QUEEN]*2;
+            king_attacks[color] += (attack_score ? 1 : 0);
+
 
             attacks &= ~pos->colorBB[color];
             int attack_count = pop_count_32(attacks);
@@ -538,25 +567,15 @@ inline int FlatEvaluate(Position *pos) {
         U16 sqr = pos->king_squares[color];
         U64 protection = attacks_bb(QUEEN,sqr,pos->pieceBB[ANY]);
         // safety
-        opening[color] -= (pop_count_32(protection)+2) * 8;
+        opening[color] -= (pop_count_32(protection)-2) * 8;
         // king in center penalty
         opening[color] -= king_in_center_map[sqr]*6;
         // king activity
         opening[color] -= centralized_knight_map[sqr] * 4;
-        endgame[color] += centralized_knight_map[sqr] * 6;
-        // king in edge of board in endgame penalty
-        int edge_of_board = (get_bit((FileABB | FileHBB | Rank1BB | Rank8BB),sqr) != 0);
-        endgame[color] -= edge_of_board * 40;
-        // king cut off penalty
+        endgame[color] += centralized_knight_map[sqr] * 10;
+
         U64 attacks = piece_attacks[KING][sqr];
-        attacks &= ~pos->colorBB[color];
-        int mobility = pop_count_32(attacks);
-        endgame[color] += mobility * 5;
-        // if (mobility <= 2) {
-        //     // trapped penalty
-        //     // this will be 1-2 centipawns, or 2-4 centipawns if the king is on the edge of the board
-        //     endgame[color] -= (4-mobility) * -5 * (1+edge_of_board);
-        // }
+        control[color] |= attacks;
     }
 
     // minor piece undefended penalty
@@ -566,22 +585,33 @@ inline int FlatEvaluate(Position *pos) {
         int undefended_count = pop_count_32(minors & (~control[color]));
         opening[color] -= undefended_count * 5;
         endgame[color] -= undefended_count * 10;
+        
+        // protected pawn bonus
+        int protected_pawns = pop_count_32(control[color] & pawns[color]);
+        opening[color] += protected_pawns * 10;
+        endgame[color] += protected_pawns * 20;
+
+        // attacks        
+        int attack_score=0;
+        if (king_attacks[color] >= 2) {
+            int mult = 0;
+            if (king_attacks[color] == 2) {
+                mult = 5;
+            } else if (king_attacks[color] == 3) {
+                mult = 8;
+            } else if (king_attacks[color] == 4) {
+                mult = 10;
+            } else {
+                mult = 15;
+            }
+            attack_score = king_attack_points[color] * mult;
+            opening[color] += attack_score;
+            endgame[color] += attack_score;
+            // printf("%d attackers\n",king_attacks[color]);
+            // printf("%d attack points\n",king_attack_points[color]);
+            // printf("%d attack score\n",attack_score);
+        }
     }
-
-
-    // attacks
-    // for (Color color=WHITE;color<=BLACK;color++) {
-    //     int attack_score = (attack_weight[king_attacks[color]] * (king_attack_points[color]))/100;
-    //     opening[color] += attack_score;
-    //     endgame[color] += attack_score;
-        // TODO: fix this stupid fucking broken ass attack score
-        // printf("%d\n",attack_score);
-        // attack_score = ((king_attack_points[color] * attack_score)/100);
-        // opening[color] += attack_score;
-        // endgame[color] += attack_score*2;
-        // printf("%d attacking pieces\n",king_attacks[color]);
-        // printf("King attack bonus %d: %d\n",color,attack_score);
-    // }
 
     // this is how much each piece contributes to the current phase of the game
     int pawnPhase = 0;

@@ -41,24 +41,27 @@ void TT_DebugOutput() {
 }
 
 
-void TranspositionTableTerminate() {
-	entries=0;
-	if (tt) {
-		free(tt);
-	} if (ttp) {
-		free(ttp);
-	}
-}
+// void TranspositionTableTerminate() {
+// 	entries=0;
+// 	if (tt) {
+// 		free(tt);
+// 	} if (ttp) {
+// 		free(ttp);
+// 	}
+// }
 
 void TranspositionTableInit() {
-	TranspositionTableTerminate();
-
-    U64 tt_size = TT_SIZE * sizeof(TT_Entry);
-	tt = (TT_Entry*)malloc(tt_size);
+	entries=0;
+	U64 tt_size = TT_SIZE * sizeof(TT_Entry);
+	if (tt == NULL) {
+		tt = (TT_Entry*)malloc(tt_size);
+	}
     memset(tt, 0, tt_size);
 
-    U64 ttp_size = TTP_SIZE * sizeof(TTP_Entry);
-    ttp = (TTP_Entry*)malloc(ttp_size);
+	U64 ttp_size = TTP_SIZE * sizeof(TTP_Entry);
+	if (ttp == NULL) {
+		ttp = (TTP_Entry*)malloc(ttp_size);
+	}
     memset(ttp, 0, ttp_size);
 
 #ifdef DEBUG

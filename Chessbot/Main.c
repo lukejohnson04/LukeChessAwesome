@@ -407,7 +407,6 @@ int main() {
             }
         }
     }
-    TranspositionTableTerminate();
     return 0;
 }
 

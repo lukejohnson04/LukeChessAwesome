@@ -55,7 +55,7 @@ inline int TT_IsHashSame(TT_Entry *tte, U64 hash) {
 }
 
 void TranspositionTableInit();
-void TranspositionTableTerminate();
+// void TranspositionTableTerminate();
 
 
 extern TT_Entry probe;
