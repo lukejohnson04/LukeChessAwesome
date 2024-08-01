@@ -1526,15 +1526,17 @@ static U64 see_attackers_to(Position *pos, U16 target, U64 occupied, Color color
 	U64 res = 0ULL;
 	res |= PawnControlBB[color][target] & pos->pieceBB[PAWN] & color_bb;
 	res |= piece_attacks[KNIGHT][target] & pos->pieceBB[KNIGHT] & color_bb;
-	res |= attacks_bb(ROOK, target, occupied) & color_bb & (pos->pieceBB[ROOK] | pos->pieceBB[QUEEN]);
-	res |= attacks_bb(BISHOP, target, occupied) & color_bb & (pos->pieceBB[BISHOP] | pos->pieceBB[QUEEN]);
+	res |= attacks_bb(ROOK, target, occupied) & (color_bb & pos->pieceBB[ROOK]);
+	res |= attacks_bb(BISHOP, target, occupied) & (color_bb & pos->pieceBB[BISHOP]);
+	res |= attacks_bb(QUEEN, target, occupied) & (color_bb & pos->pieceBB[QUEEN]);
 	// add king attacks next
 	res |= piece_attacks[KING][target] & pos->pieceBB[KING] & color_bb;
 	return res;
 }
 
 
-
+// static eval doesn't work if you're capturing a piece greater than you...?
+// TODO: fix this because it is broken!!! :D
 int StaticExchangeEvaluation(Position *pos, U16 move, Color turn) {
 	U16 sqr = to_sqr(move);
 	U16 attacker_pos = from_sqr(move);
@@ -1557,9 +1559,9 @@ int StaticExchangeEvaluation(Position *pos, U16 move, Color turn) {
 	do {
 		scores_index++;
 		scores[scores_index] = get_piece_value(pt) - scores[scores_index-1];
-		if (MAX(-scores[scores_index-1], scores[scores_index]) < 0) {
-			break;
-		}
+		// if (MAX(-scores[scores_index-1], scores[scores_index]) < 0) {
+		// 	break;
+		// }
 		pop_bit(occupancy, attacker_pos);
 		pop_bit(color_bb[turn], attacker_pos);
 		pop_bit(attackers[turn], attacker_pos);

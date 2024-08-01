@@ -578,7 +578,7 @@ static inline int Quiescence(SearchProps *search, int alpha, int beta, int depth
     stand_pat = FlatEvaluate(pos);
     if (stand_pat >= beta) {
         return beta;
-    } if (stand_pat > alpha) {
+    } else if (stand_pat > alpha) {
         alpha = stand_pat;
     }
 
@@ -589,12 +589,17 @@ static inline int Quiescence(SearchProps *search, int alpha, int beta, int depth
         GenerateThreatScores(pos, &moves,move_scores);
     } else {
         moves = PositionGenerateMoves(pos, pos->turn, MOVE_TYPE_EVASION);
-        if (moves.count == 0) {
-            return eval_mated_in(search->ply);
-        }
         // GenerateMoveScores(search, &moves, move_scores, MOVE_NONE, best_move, 0, 0, 0, 0, 0);
     }
-    
+
+    if (moves.count == 0) {
+        if (pos->st->is_check) {
+            return eval_mated_in(search->ply);
+        } else {
+            return stand_pat;
+        }
+    }
+
     for (int ind=0; ind<moves.count; ind++) {
         U16 move = moves.moves[ind];//pos->st->is_check == 0 && 1 == 2 ? SelectSort(ind,&moves,move_scores) : moves.moves[ind];
 
@@ -605,7 +610,10 @@ static inline int Quiescence(SearchProps *search, int alpha, int beta, int depth
             }
             if (search->pos->piece_count_total > 5) {
                 if (stand_pat + move_scores[ind].score + 2000 < alpha) {
-                    continue;
+                    if (depth == 0) {
+                        // printf("stand: %d stand+move: %d alpha: %d\n",stand_pat,stand_pat + move_scores[ind].score + 2000,alpha);
+                        continue;
+                    }
                 }
             }
             // int seeval = StaticExchangeEvaluation(pos, move, pos->turn);
@@ -643,7 +651,7 @@ void DebugQueiscence() {
     ClearKillersAndHistory(&search);
 
     int eval = Quiescence(&search,-INF,INF,0);
-    printf("Quiescence eval: %d\n",eval);
+    printf("Quiescence eval: %d\n",GetSearchPosition()->turn == WHITE ? eval : -eval);
 }
 
 
@@ -781,14 +789,18 @@ static int zwSearch(SearchProps *search, int beta, int depth, int is_null_move, 
         int R = 0;
 
         if (pos->st->is_check == 0 && depth >= 2 && ind >= LMR_FULL_DEPTH_MOVES && (!was_capture || move_scores[ind].score < 0)) {
-            if (ind < 10) {
-                R++;
-            } else {
-                R += depth / 3;
+            R++;
+            // if (ind > 15) {
+            //     R++;
+            // }
+            // if (ind < 10) {
+            //     R++;
+            // } else {
+                // R += 2;//depth / 3;
                 // if (move_scores[ind].score < 100) {
                 //     R++;
                 // }
-            }
+            // }
         }
 
         int eval = -zwSearch(search,1-beta,depth-R-1,is_null_move,extensions);
