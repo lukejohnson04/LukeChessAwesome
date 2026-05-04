@@ -361,8 +361,6 @@ inline int FlatEvaluate(Position *pos) {
     U64 pawn_control[2] = {0};
     U64 passers[2] = {0};
 
-    // int king_attacker_count[2] = {0};
-
     // start with pawn structure
     U64 pawns[2] = {pos->pieceBB[PAWN] & pos->colorBB[WHITE],pos->pieceBB[PAWN] & pos->colorBB[BLACK]};
     {
@@ -645,7 +643,7 @@ inline int FlatEvaluate(Position *pos) {
         opening[color] += protected_pawns * 5;
         endgame[color] += protected_pawns * 10;
 
-        // attacks        
+        // attacks
         int attack_score=0;
         int attack_surplus = king_attacks[color] - king_defenders[!color];
         if (attack_surplus >= 2) {

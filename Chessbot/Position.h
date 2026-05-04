@@ -28,7 +28,7 @@ typedef struct PositionState {
 	U64 hash;
 	U64 hash_pawns;
 	U64 blockers_for_king[2];
-	U16 king_squares[2];
+	//U16 king_squares[2];
 	U16 en_passant_square;
 	U16 last_move;
 	PieceType captured_piece;
@@ -47,7 +47,6 @@ static inline void MakeState(PositionState *st) {
 	memset(st, 0, sizeof(PositionState));
 	st->static_eval = EVAL_NONE;
 }
-
 
 
 typedef struct {
@@ -163,8 +162,6 @@ extern U64 piece_attacks[7][64];
 extern U64 PawnControlBB[2][64];
 
 extern const char startpos_fen[];
-//extern char bishop_control_map[64];
-//extern char queen_control_map[64];
 
 U64 IncrementHash(Position* pos, U64 hash, U16 move);
 

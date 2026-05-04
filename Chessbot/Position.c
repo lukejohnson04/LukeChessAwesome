@@ -32,9 +32,6 @@ U64 PawnControlBB[2][64];
 
 const char startpos_fen[] = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
-
-
-
 void GenerateCastlingMoves(Position* position, Color turn, Moves* moves);
 static inline void GeneratePawnMoves(Position* position, Color turn, Moves* moves, U64 target);
 static inline void PositionGeneratePieceMoves(Position* position, Moves* moves, const PieceType pt, Color turn, U64 target);
@@ -630,7 +627,6 @@ void PositionMakeMove(Position* pos, U16 move) {
 	U16 special_type = get_special_type(move);
 
 	pos->st++;
-	// MakeState(pos->st);
 	pos->st->is_check=0;
 	pos->st->en_passant_square=0;
 	pos->st->blockers_for_king[WHITE] = 0ULL;
@@ -747,8 +743,8 @@ void PositionMakeMove(Position* pos, U16 move) {
 	PositionSwitchTurn(pos);
 	pos->st->last_move = move;
 	
-	pos->st->king_squares[0] = pos->king_squares[0];
-	pos->st->king_squares[1] = pos->king_squares[1];
+	// pos->st->king_squares[0] = pos->king_squares[0];
+	// pos->st->king_squares[1] = pos->king_squares[1];
 
 	// xor in new
 	pos->st->hash ^= ZHashGetRandCastle(pos->st->castling_rights);
@@ -773,6 +769,7 @@ void PositionUnmakeMove(Position *pos) {
 
 	PositionSwitchTurn(pos);
 	U16 special = get_special_type(move);
+	
 	// captures - en passant or normal
 	if (special == PROMOTION) {
 		RemovePiece(pos, to_sqr(move));
@@ -797,8 +794,8 @@ void PositionUnmakeMove(Position *pos) {
 			MovePiece(pos, d8, a8);
 		}
 	}
-	pos->king_squares[0] = pos->st->king_squares[0];
-	pos->king_squares[1] = pos->st->king_squares[1];
+	pos->king_squares[0] = lsb(pos->pieceBB[KING] & pos->colorBB[WHITE]);
+	pos->king_squares[1] = lsb(pos->pieceBB[KING] & pos->colorBB[BLACK]);
 	pos->st->hash = old_hash;
 	pos->st->hash_pawns = old_hash_pawns;
 
@@ -924,8 +921,8 @@ void PositionLoadFen(Position *pos, const char* fen) {
 fin:
 	pos->halfmove_clock = halfmove_clock;
 	pos->fullmove_counter = fullmove_counter;
-	pos->st->king_squares[0] = pos->king_squares[0];
-	pos->st->king_squares[1] = pos->king_squares[1];
+	// pos->st->king_squares[0] = pos->king_squares[0];
+	// pos->st->king_squares[1] = pos->king_squares[1];
 
 	RecalculateTotalBitmasks(pos);
 	pos->st->blockers_for_king[pos->turn] = CalculateBlockers(pos, pos->turn);
@@ -1004,7 +1001,7 @@ static inline void PositionGeneratePieceMoves(Position* position, Moves* moves, 
 }
 
 static inline void PositionGenerateKingMoves(Position *position, Moves *moves, Color turn, U64 target) {
-	const U16 king_sqr = position->st->king_squares[turn];
+	const U16 king_sqr = position->king_squares[turn];
 	U64 attacks = piece_attacks[KING][king_sqr] & target;
 
 	while (attacks) {
